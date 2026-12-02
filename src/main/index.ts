@@ -2,7 +2,7 @@ import { app, BrowserWindow, dialog, ipcMain, net, protocol, shell } from "elect
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import type { Game, GamePatch, NewGame, UninstallInfo, UninstallResult } from "../shared/types.ts";
+import type { CoverBatchEvent, Game, GamePatch, NewGame, Settings, UninstallInfo, UninstallResult } from "../shared/types.ts";
 import { argumentosSilenciosos, pastaDoJogo, tipoDeDesinstalador } from "../shared/uninstall-rules.ts";
 import * as store from "./store.ts";
 import { escanear } from "./scanner.ts";
@@ -13,6 +13,9 @@ import { abrirDesinstalador, acompanharDesinstalacao, comTrava, desinstalando } 
 import { cancelarVarredura, iniciarVarredura, listarDiscos } from "./full-scan-main.ts";
 import { migrarPastaAntiga } from "./migracao.ts";
 import { baixarAtualizacao, estadoDaAtualizacao, iniciarAtualizador, instalarAtualizacao } from "./updater.ts";
+import { aplicarOpcao, buscarCapas, cancelarLote, capasParaTodos, loteRodando, testarChaveSteamGridDb } from "./covers.ts";
+import { chaveSteamGridDb, gravarChaveSteamGridDb } from "./settings.ts";
+import { chaveSteamGridDbValida } from "../shared/cover-rules.ts";
 import icone from "../../build/icon.ico?asset";
 
 app.setName("Covil");
@@ -156,18 +159,75 @@ function registrarIpc(): void {
   });
 
   ipcMain.handle("games:cover", (_e, id: string, imagem: string | null) => {
-    const g = store.obter(id);
-    const antiga = g.cover;
     let nova: string | null = null;
     if (imagem) {
       const ext = path.extname(imagem).toLowerCase() || ".png";
       nova = `${id}-capa-${Date.now()}${ext}`;
       fs.copyFileSync(imagem, path.join(store.coversDir(), nova));
     }
-    const atualizado = store.atualizar(id, { cover: nova });
-    if (antiga) fs.rm(path.join(store.coversDir(), antiga), { force: true }, () => {});
-    avisarBiblioteca();
-    return atualizado;
+    return trocarCapa(id, nova);
+  });
+
+  // ---------- Capas da internet e do PC ----------
+  ipcMain.handle("covers:search", (_e, id: string, consulta: unknown) =>
+    buscarCapas(store.obter(id), typeof consulta === "string" ? consulta : undefined),
+  );
+
+  ipcMain.handle("covers:apply", async (_e, id: string, opcao: unknown) => {
+    store.obter(id);
+    if (typeof opcao !== "string") return { ok: false, error: "Opção inválida." };
+    const r = await aplicarOpcao(id, opcao, store.coversDir());
+    if (!r.ok) return r;
+    trocarCapa(id, r.arquivo);
+    return { ok: true };
+  });
+
+  ipcMain.handle("covers:batch-start", () => {
+    if (loteRodando()) return;
+    const semCapa = store.listar().filter((g) => !g.cover);
+    const total = semCapa.length;
+    const enviar = (ev: CoverBatchEvent) => janela?.webContents.send("covers:batch", ev);
+    void capasParaTodos(
+      semCapa,
+      store.coversDir(),
+      (id, arquivo) => {
+        // Capa escolhida à mão enquanto o lote rodava ganha: descarta a automática.
+        let atual: Game | null = null;
+        try {
+          atual = store.obter(id);
+        } catch {
+          /* removido no meio */
+        }
+        if (!atual || atual.cover) {
+          fs.rm(path.join(store.coversDir(), arquivo), { force: true }, () => {});
+          return;
+        }
+        trocarCapa(id, arquivo);
+      },
+      (done, name, found) => enviar({ type: "progress", done, total, name, found }),
+    ).then((r) => enviar({ type: "done", canceled: r.canceled, total, found: r.found, missing: r.missing }));
+  });
+
+  ipcMain.handle("covers:batch-cancel", () => cancelarLote());
+
+  ipcMain.handle("settings:get", (): Settings => ({ steamGridDbKey: !!chaveSteamGridDb() }));
+
+  ipcMain.handle("settings:sgdb-key", async (_e, chave: unknown) => {
+    const k = typeof chave === "string" ? chave.trim() : "";
+    if (!k) {
+      gravarChaveSteamGridDb(null);
+      return { ok: true };
+    }
+    if (!chaveSteamGridDbValida(k)) {
+      return { ok: false, error: "Essa não parece uma chave da SteamGridDB (são 32 letras e números)." };
+    }
+    const r = await testarChaveSteamGridDb(k);
+    if (r.ok) gravarChaveSteamGridDb(k);
+    return r;
+  });
+
+  ipcMain.handle("shell:open-external", (_e, url: unknown) => {
+    if (typeof url === "string" && /^https:\/\/(www\.)?steamgriddb\.com\//i.test(url)) void shell.openExternal(url);
   });
 
   ipcMain.handle("games:remove", (_e, id: string) => {
@@ -293,6 +353,15 @@ function registrarIpc(): void {
   });
 }
 
+/** Liga a capa nova ao jogo e apaga a antiga (null volta para o ícone). */
+function trocarCapa(id: string, nova: string | null): Game {
+  const antiga = store.obter(id).cover;
+  const atualizado = store.atualizar(id, { cover: nova });
+  if (antiga && antiga !== nova) fs.rm(path.join(store.coversDir(), antiga), { force: true }, () => {});
+  avisarBiblioteca();
+  return atualizado;
+}
+
 /**
  * Desinstalador salvo (se ainda existe) ou um achado agora; a pasta que ele
  * cuida; e se o jogo está aberto.
@@ -389,6 +458,7 @@ if (!app.requestSingleInstanceLock()) {
   // Fechar o launcher com jogo aberto: conta o tempo até agora.
   app.on("before-quit", () => {
     cancelarVarredura();
+    cancelarLote();
     const agora = new Date();
     for (const { id, inicio } of encerrarAcompanhamento()) {
       store.registrarSessao(id, inicio, agora);

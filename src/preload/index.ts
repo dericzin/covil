@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from "electron";
-import type { FullScanEvent, Game, LauncherApi, UpdateState } from "../shared/types.ts";
+import type { CoverBatchEvent, FullScanEvent, Game, LauncherApi, UpdateState } from "../shared/types.ts";
 
 const api: LauncherApi = {
   listGames: () => ipcRenderer.invoke("games:list"),
@@ -40,6 +40,18 @@ const api: LauncherApi = {
     ipcRenderer.on("running-changed", fn);
     return () => ipcRenderer.removeListener("running-changed", fn);
   },
+  searchCovers: (id, query) => ipcRenderer.invoke("covers:search", id, query),
+  applyCover: (id, optionId) => ipcRenderer.invoke("covers:apply", id, optionId),
+  startCoverBatch: () => ipcRenderer.invoke("covers:batch-start"),
+  cancelCoverBatch: () => ipcRenderer.invoke("covers:batch-cancel"),
+  onCoverBatchEvent: (cb) => {
+    const fn = (_e: unknown, ev: CoverBatchEvent) => cb(ev);
+    ipcRenderer.on("covers:batch", fn);
+    return () => ipcRenderer.removeListener("covers:batch", fn);
+  },
+  getSettings: () => ipcRenderer.invoke("settings:get"),
+  setSteamGridDbKey: (key) => ipcRenderer.invoke("settings:sgdb-key", key),
+  openExternal: (url) => ipcRenderer.invoke("shell:open-external", url),
   updateState: () => ipcRenderer.invoke("update:get"),
   onUpdateState: (cb) => {
     const fn = (_e: unknown, s: UpdateState) => cb(s);

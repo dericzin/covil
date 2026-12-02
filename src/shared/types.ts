@@ -116,6 +116,37 @@ export type UpdateState =
   | { fase: "pronta"; versao: string }
   | { fase: "erro"; versao: string; mensagem: string };
 
+/** De onde veio uma capa achada na busca (ver src/main/covers.ts). */
+export type CoverSource = "steam-local" | "pasta" | "steamgriddb" | "steam";
+
+/** Uma opção de capa para o usuário escolher. */
+export interface CoverOption {
+  /** Identificador opaco: o processo principal sabe de onde baixar. */
+  id: string;
+  source: CoverSource;
+  /** Nome do jogo na fonte ("Hollow Knight" na Steam). */
+  title: string;
+  /** Miniatura para a grade (https, ou data: para arquivo do PC). */
+  preview: string;
+}
+
+export interface CoverSearchResult {
+  /** Nome usado na busca, já limpo. */
+  query: string;
+  options: CoverOption[];
+  /** Fontes que falharam (sem internet, chave recusada...), em texto para a tela. */
+  warnings: string[];
+}
+
+export type CoverBatchEvent =
+  | { type: "progress"; done: number; total: number; name: string; found: number }
+  | { type: "done"; canceled: boolean; total: number; found: number; missing: string[] };
+
+export interface Settings {
+  /** Há chave da SteamGridDB salva (a chave nunca volta para a tela). */
+  steamGridDbKey: boolean;
+}
+
 export interface LauncherApi {
   listGames(): Promise<Game[]>;
   runningGames(): Promise<string[]>;
@@ -146,6 +177,17 @@ export interface LauncherApi {
   rejectedCount(): Promise<number>;
   forgetRejected(): Promise<void>;
   onRunningChanged(cb: (ids: string[]) => void): () => void;
+  // Capas
+  searchCovers(id: string, query?: string): Promise<CoverSearchResult>;
+  /** Baixa (ou copia) a opção escolhida para covers\ e liga ao jogo. */
+  applyCover(id: string, optionId: string): Promise<{ ok: true } | { ok: false; error: string }>;
+  startCoverBatch(): Promise<void>;
+  cancelCoverBatch(): Promise<void>;
+  onCoverBatchEvent(cb: (ev: CoverBatchEvent) => void): () => void;
+  getSettings(): Promise<Settings>;
+  /** Chave vazia apaga. Devolve erro se a SteamGridDB recusar a chave. */
+  setSteamGridDbKey(key: string): Promise<{ ok: true } | { ok: false; error: string }>;
+  openExternal(url: string): Promise<void>;
   // Atualização do Covil
   updateState(): Promise<UpdateState>;
   onUpdateState(cb: (s: UpdateState) => void): () => void;

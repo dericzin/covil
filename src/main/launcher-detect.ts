@@ -83,7 +83,7 @@ export function lerManifestosEpic(pasta: string): ManifestoEpic[] {
   return lista;
 }
 
-function manifestosSteam(biblioteca: string) {
+export function manifestosSteam(biblioteca: string) {
   const pasta = path.join(biblioteca, "steamapps");
   return listar(pasta)
     .filter((d) => d.isFile() && /^appmanifest_\d+\.acf$/i.test(d.name))

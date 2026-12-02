@@ -4,6 +4,7 @@ import { descreverLaunchVia, NOME_DO_LAUNCHER } from "../../shared/launcher-rule
 import { formatarTempoDeJogo } from "../../shared/format.ts";
 import { Capa } from "./GameCard.tsx";
 import { Modal } from "./Modal.tsx";
+import { CoverDialog } from "./CoverDialog.tsx";
 
 const api = window.launcher;
 
@@ -17,9 +18,11 @@ interface Props {
   onFechar: () => void;
   onRemover: () => void;
   onDesinstalar: () => void;
+  onConfigurar: () => void;
 }
 
-export function EditDialog({ game, rodando, onFechar, onRemover, onDesinstalar }: Props) {
+export function EditDialog({ game, rodando, onFechar, onRemover, onDesinstalar, onConfigurar }: Props) {
+  const [buscandoCapa, setBuscandoCapa] = useState(false);
   const [nome, setNome] = useState(game.name);
   const [exe, setExe] = useState(game.exePath);
   const [pasta, setPasta] = useState(game.workingDir);
@@ -120,6 +123,11 @@ export function EditDialog({ game, rodando, onFechar, onRemover, onDesinstalar }
     }
   }
 
+  // A busca de capa ocupa o lugar do diálogo (o que foi digitado aqui continua guardado).
+  if (buscandoCapa) {
+    return <CoverDialog game={game} onFechar={() => setBuscandoCapa(false)} onConfigurar={onConfigurar} />;
+  }
+
   return (
     <Modal titulo="Editar jogo" onFechar={onFechar}>
       <form className="editar" onSubmit={salvar}>
@@ -127,6 +135,9 @@ export function EditDialog({ game, rodando, onFechar, onRemover, onDesinstalar }
           <div className="capa-previa">
             <Capa game={game} />
           </div>
+          <button type="button" className="btn primario" onClick={() => setBuscandoCapa(true)}>
+            Buscar capa
+          </button>
           <button type="button" className="btn" onClick={() => void escolherCapa()}>
             Escolher imagem
           </button>

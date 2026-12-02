@@ -66,7 +66,39 @@ O Electron já traz o que o app precisa: abrir processos, extrair ícones de
   enquanto houver processo da pasta do jogo aberto (LoL: `LeagueClient.exe`,
   `League of Legends.exe`), nunca o launcher, que fica aberto sempre; começa
   quando o jogo aparece, não no clique (login e atualização não contam).
-- **Editar:** nome, capa (imagem local; sem capa, usa o ícone do `.exe`),
+- **Capas em retrato** (600x900, como na Steam, no Heroic e no Playnite). Em
+  Editar, **Buscar capa** procura pelo nome e mostra uma grade de opções; a
+  escolhida é baixada para `covers\` e o Covil funciona offline depois disso.
+  **Buscar capas para todos** (ícone de imagem no topo, ou Configurações) pega
+  sozinho a melhor capa de cada jogo sem capa, com progresso e Cancelar; só usa
+  resultado cujo nome bate de verdade, e os que ficaram sem aparecem no aviso.
+  Capa que você já escolheu nunca é trocada; o ícone do `.exe` só aparece sem
+  capa. De onde vêm, nesta ordem:
+  1. **Do PC, sem internet:** a arte que a Steam já baixou
+     (`Steam\appcache\librarycache\<appid>\…\library_600x900.jpg`, layout novo e
+     antigo) para jogos da Steam, e imagens em retrato que vieram na pasta do
+     jogo (`cover.jpg`, `poster.png`, `boxart.jpg`, `folder.jpg`…).
+  2. **SteamGridDB** (opcional): capas de quase tudo, inclusive repacks e jogos
+     fora da Steam (LoL, VALORANT). Precisa de uma chave grátis, gerada em
+     [steamgriddb.com/profile/preferences/api](https://www.steamgriddb.com/profile/preferences/api)
+     e colada em **Configurações**. Ela fica só no seu PC (`config.json`,
+     cifrada pelo Windows), nunca no repositório.
+  3. **Loja da Steam**, sem chave: a busca pública da loja acha o appid e a capa
+     vem da CDN (`library_capsule` do `IStoreBrowseService`, que traz o caminho
+     novo com hash). Trilhas sonoras e DLCs ficam de fora.
+
+  Antes de buscar, o nome é limpo: sai versão (`v1.2.3`, `Build 123`), grupo de
+  repack/cena (`[FitGirl Repack]`, `-CODEX`, `ElAmigos`), edição
+  (`Deluxe Edition`, `GOTY`), `x64`, `+ 3 DLCs` e pontos de nome de pasta
+  (`Hollow.Knight.v1.5-FitGirl` → `Hollow Knight`). Regras em
+  `src/shared/cover-rules.ts`, testadas.
+
+  > Por que essas fontes: o Hydra usa a CDN da Steam; o Heroic usa a arte das
+  > lojas e a SteamGridDB para o resto; o Playnite usa plugins (IGDB,
+  > SteamGridDB). A recomendada é a SteamGridDB, porque cobre repacks e jogos
+  > fora da Steam com uma chave grátis e sem aprovação; a IGDB exige conta de
+  > desenvolvedor na Twitch, por isso ficou de fora.
+- **Editar:** nome, capa (buscar, imagem local ou voltar ao ícone do `.exe`),
   executável, pasta de trabalho, argumentos, administrador, launcher e desinstalador.
 - **Desinstalar** (menu do jogo, botão direito, ou Editar): roda o desinstalador
   que veio com o jogo. O Covil acha sozinho `unins000.exe` (Inno; o de número
@@ -82,7 +114,8 @@ O Electron já traz o que o app precisa: abrir processos, extrair ícones de
 - **Remover da biblioteca:** só tira da lista; os arquivos ficam no PC.
 
 Os dados ficam em `%APPDATA%\Covil\`: `library.json` com a biblioteca, `recusados.json` com as pastas
-escondidas na varredura e `covers\` com as capas e os ícones.
+escondidas na varredura, `config.json` com as configurações (chave da SteamGridDB) e `covers\` com as capas e
+os ícones.
 
 > O app se chamava **Biblioteca** e guardava tudo em `%APPDATA%\Biblioteca\`. Na primeira abertura como Covil,
 > a biblioteca, as pastas escondidas e as capas são copiadas para `%APPDATA%\Covil\` (só se a pasta nova ainda
@@ -161,7 +194,7 @@ janela que já está aberta).
 ## Outros comandos
 
 ```powershell
-npm test           # testes do escaneamento, dos textos e da migração de %APPDATA%\Biblioteca
+npm test           # testes do escaneamento, das capas, dos textos e da migração de %APPDATA%\Biblioteca
 npm run icones     # gera .ico e PNGs a partir de build/logo.svg
 npm run typecheck  # TypeScript
 npm run build      # só compila (out/)
@@ -174,11 +207,12 @@ npm start          # abre a versão compilada
 src/main/       processo principal: janela, IPC, biblioteca (store.ts),
                 escaneamento (scanner.ts), varredura do PC (full-scan*.ts, num
                 worker_thread), abrir e acompanhar jogos (launcher.ts), achar
-                o launcher da loja (launcher-detect.ts)
+                o launcher da loja (launcher-detect.ts), capas (covers.ts) e
+                configurações (settings.ts)
 src/preload/    ponte segura entre a janela e o processo principal
 src/renderer/   interface em React (grade, editar, escanear)
 src/shared/     tipos e regras puras (scan-rules.ts, full-scan-rules.ts, launcher-rules.ts,
-                format.ts), testadas em tests/
+                cover-rules.ts, format.ts), testadas em tests/
 ```
 
 ## Limitações conhecidas
@@ -194,8 +228,9 @@ src/shared/     tipos e regras puras (scan-rules.ts, full-scan-rules.ts, launche
   argumentos e pasta de trabalho do Covil não valem (vale o que a loja usa).
 - EA app e Ubisoft Connect ainda não são reconhecidos: esses jogos abrem pelo
   `.exe`, como antes.
-- O ícone extraído do `.exe` é pequeno (32 px). Para uma capa bonita, escolha
-  uma imagem em Editar.
+- O ícone extraído do `.exe` é pequeno (32 px): só aparece enquanto o jogo não
+  tem capa. Sem chave da SteamGridDB, jogos fora da Steam (LoL, VALORANT) ficam
+  sem capa automática; dá para escolher uma imagem em Editar.
 
 ## Testar sem mexer na sua biblioteca
 

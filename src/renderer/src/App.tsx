@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { Game } from "../../shared/types.ts";
+import type { CoverBatchEvent, Game } from "../../shared/types.ts";
 import { nomeSugeridoParaExe } from "../../shared/scan-rules.ts";
 import { version } from "../../../package.json";
 import { GameCard, GameRow, type AcoesDoJogo } from "./GameCard.tsx";
@@ -9,10 +9,13 @@ import { ScanDialog } from "./ScanDialog.tsx";
 import { FullScanPage } from "./FullScanPage.tsx";
 import { Menu } from "./Menu.tsx";
 import { UpdateNotice } from "./UpdateNotice.tsx";
+import { SettingsDialog } from "./SettingsDialog.tsx";
 import {
   IconeAtualizar,
   IconeBusca,
   IconeControle,
+  IconeEngrenagem,
+  IconeImagem,
   IconeRadar,
   IconeEstrela,
   IconeGrade,
@@ -83,6 +86,9 @@ export function App() {
   const [contexto, setContexto] = useState<MenuDeContexto | null>(null);
   const [aviso, setAviso] = useState<{ texto: string; erro?: boolean } | null>(null);
   const conteudo = useRef<HTMLElement>(null);
+  const [configurando, setConfigurando] = useState(false);
+  /** "Buscar capas para todos" em andamento. */
+  const [lote, setLote] = useState<Extract<CoverBatchEvent, { type: "progress" }> | null>(null);
 
   const recarregar = useCallback(() => {
     void api.listGames().then((g) => {
@@ -103,6 +109,21 @@ export function App() {
   }, [recarregar]);
 
   useEffect(() => localStorage.setItem("visao", visao), [visao]);
+
+  useEffect(
+    () =>
+      api.onCoverBatchEvent((ev) => {
+        if (ev.type === "progress") return setLote(ev);
+        setLote(null);
+        const achou =
+          ev.found === 0 ? "Nenhuma capa nova" : ev.found === 1 ? "Capa nova em 1 jogo" : `Capas novas em ${ev.found} jogos`;
+        const faltou = ev.missing.length
+          ? ` Sem capa: ${ev.missing.slice(0, 3).join(", ")}${ev.missing.length > 3 ? ` e mais ${ev.missing.length - 3}` : ""}. Dá para buscar à mão em Editar.`
+          : "";
+        setAviso({ texto: `${ev.canceled ? "Parei. " : ""}${achou}.${faltou}`, erro: ev.found === 0 && !ev.canceled });
+      }),
+    [],
+  );
 
   useEffect(() => {
     if (!aviso) return;
@@ -170,6 +191,14 @@ export function App() {
     }
     setEditando(criados[0]!.id);
   }, []);
+
+  const semCapa = useMemo(() => games.filter((g) => !g.cover).length, [games]);
+
+  function buscarCapasParaTodos() {
+    if (semCapa === 0) return setAviso({ texto: "Todo jogo já tem capa." });
+    setLote({ type: "progress", done: 0, total: semCapa, name: "", found: 0 });
+    void api.startCoverBatch();
+  }
 
   const jogar = useCallback(async (g: Game) => {
     const r = await api.launch(g.id);
@@ -250,6 +279,10 @@ export function App() {
               </em>
             )}
           </button>
+          <button className="nav-item" onClick={() => setConfigurando(true)}>
+            <IconeEngrenagem />
+            <span>Configurações</span>
+          </button>
         </nav>
         <UpdateNotice />
         <footer className="lateral-rodape">Versão {version}</footer>
@@ -309,6 +342,15 @@ export function App() {
               onClick={() => setOrdem((o) => (o === "nome" ? "recentes" : "nome"))}
             >
               <IconeOrdenar />
+            </button>
+            <button
+              className={lote ? "icone-botao ligado" : "icone-botao"}
+              title={semCapa ? `Buscar capas para todos (${semCapa} sem capa)` : "Todo jogo já tem capa"}
+              aria-label="Buscar capas para todos"
+              disabled={!!lote}
+              onClick={buscarCapasParaTodos}
+            >
+              <IconeImagem />
             </button>
             <button className="icone-botao" title="Escanear pasta" aria-label="Escanear pasta" onClick={() => setEscaneando(true)}>
               <IconePasta />
@@ -462,6 +504,10 @@ export function App() {
           onFechar={() => setEditando(null)}
           onRemover={() => setRemovendo(jogoEditado.id)}
           onDesinstalar={() => setDesinstalando(jogoEditado.id)}
+          onConfigurar={() => {
+            setEditando(null);
+            setConfigurando(true);
+          }}
         />
       )}
       {jogoDesinstalado && (
@@ -501,6 +547,35 @@ export function App() {
             setAviso({ texto: n === 1 ? "1 jogo novo no Covil." : `${n} jogos novos no Covil.` });
           }}
         />
+      )}
+      {configurando && (
+        <SettingsDialog
+          onFechar={() => setConfigurando(false)}
+          onAviso={avisar}
+          semCapa={semCapa}
+          buscandoCapas={!!lote}
+          onBuscarCapas={() => {
+            setConfigurando(false);
+            buscarCapasParaTodos();
+          }}
+        />
+      )}
+      {lote && (
+        <div className="lote-capas" role="status">
+          <div className="lote-capas-texto">
+            <strong>Buscando capas… {Math.min(lote.done + 1, lote.total)} de {lote.total}</strong>
+            <span>{lote.name || "Começando"}</span>
+          </div>
+          <div className="atualizacao-barra" aria-label={`${lote.done} de ${lote.total}`}>
+            <span style={{ width: `${lote.total ? (lote.done / lote.total) * 100 : 0}%` }} />
+          </div>
+          <div className="lote-capas-rodape">
+            <small>{lote.found === 1 ? "1 capa nova" : `${lote.found} capas novas`}</small>
+            <button type="button" className="btn" onClick={() => void api.cancelCoverBatch()}>
+              Cancelar
+            </button>
+          </div>
+        </div>
       )}
       {aviso && (
         <div className={aviso.erro ? "aviso erro" : "aviso"} role="status">
