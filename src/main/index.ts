@@ -8,6 +8,7 @@ import * as store from "./store.ts";
 import { escanear } from "./scanner.ts";
 import { encerrarAcompanhamento, jogar, jogoAberto, nomesDosProcessos, rodando } from "./launcher.ts";
 import { acharDesinstalador } from "./uninstall-finder.ts";
+import { detectarLauncher } from "./launcher-detect.ts";
 import { abrirDesinstalador, acompanharDesinstalacao, comTrava, desinstalando } from "./uninstaller.ts";
 import { cancelarVarredura, iniciarVarredura, listarDiscos } from "./full-scan-main.ts";
 import { migrarPastaAntiga } from "./migracao.ts";
@@ -131,9 +132,20 @@ function registrarIpc(): void {
   });
 
   ipcMain.handle("games:update", async (_e, id: string, patch: GamePatch) => {
-    const antes = store.obter(id).exePath;
-    const limpo = limparPatch(patch);
+    const anterior = store.obter(id);
+    const antes = anterior.exePath;
+    const argsAntes = anterior.args;
+    const { useLauncher, ...limpo } = limparPatch(patch);
     const g = store.atualizar(id, limpo);
+    // Launcher: o que a tela pediu, ou de novo se trocou o .exe/argumentos.
+    if (useLauncher === false) store.atualizar(id, { launchVia: null });
+    else if (useLauncher === true || g.exePath !== antes || g.args !== argsAntes) {
+      const via = detectarLauncher(g.exePath, g.args);
+      // Quem tinha desligado e só mexeu nos argumentos continua desligado.
+      if (useLauncher === true || g.exePath !== antes || anterior.launchVia !== null) {
+        store.atualizar(id, { launchVia: via });
+      }
+    }
     if (g.exePath !== antes) {
       // Trocou o .exe sem dizer o desinstalador: procura de novo.
       if (!("uninstallerPath" in limpo)) store.atualizar(id, { uninstallerPath: acharDesinstalador(g.exePath) });
@@ -213,7 +225,13 @@ function registrarIpc(): void {
     typeof exe === "string" && exe.trim() ? acharDesinstalador(exe.trim()) : null,
   );
 
-  ipcMain.handle("uninstall:info", (_e, id: string) => infoDeDesinstalacao(store.obter(id)));
+  ipcMain.handle("launcher:detect", (_e, exe: unknown, args: unknown) =>
+    typeof exe === "string" && exe.trim()
+      ? detectarLauncher(exe.trim(), typeof args === "string" ? args : "")
+      : null,
+  );
+
+  ipcMain.handle("uninstall:info",(_e, id: string) => infoDeDesinstalacao(store.obter(id)));
 
   ipcMain.handle("uninstall:run", async (_e, id: string, silencioso: unknown): Promise<UninstallResult> => {
     if (desinstalando(id)) return { status: "erro", error: "Esse jogo já tá sendo desinstalado." };
@@ -251,7 +269,13 @@ function registrarIpc(): void {
 
   ipcMain.handle("games:launch", async (_e, id: string) => {
     if (desinstalando(id)) return { ok: false, error: "Esse jogo tá sendo desinstalado." };
-    const game = store.obter(id);
+    let game = store.obter(id);
+    // Nunca conferido, ou o Riot Client mudou de lugar: confere agora.
+    const via = game.launchVia;
+    if (via === undefined || (via && via.kind === "riot" && !fs.existsSync(via.target))) {
+      game = store.atualizar(id, { launchVia: detectarLauncher(game.exePath, game.args) });
+      avisarBiblioteca();
+    }
     const r = await jogar(game, avisarRodando, (gid, inicio, fim, contar) => {
       if (contar) store.registrarSessao(gid, inicio, fim);
       avisarBiblioteca();
@@ -303,6 +327,20 @@ function procurarDesinstaladoresQueFaltam(): void {
   if (mudou) avisarBiblioteca();
 }
 
+/**
+ * Bibliotecas de antes da 0.2.1: confere uma vez quais jogos só abrem pelo
+ * launcher da loja (LoL cadastrado pelo LeagueClient.exe, por exemplo).
+ */
+function conferirLaunchers(): void {
+  let mudou = false;
+  for (const g of store.listar()) {
+    if (g.launchVia !== undefined) continue;
+    store.atualizar(g.id, { launchVia: detectarLauncher(g.exePath, g.args) });
+    mudou = true;
+  }
+  if (mudou) avisarBiblioteca();
+}
+
 /** Só os campos editáveis passam do renderer para o arquivo. */
 function limparPatch(p: GamePatch): GamePatch {
   const r: GamePatch = {};
@@ -312,6 +350,7 @@ function limparPatch(p: GamePatch): GamePatch {
   if (typeof p.args === "string") r.args = p.args;
   if (typeof p.runAsAdmin === "boolean") r.runAsAdmin = p.runAsAdmin;
   if (typeof p.favorite === "boolean") r.favorite = p.favorite;
+  if (typeof p.useLauncher === "boolean") r.useLauncher = p.useLauncher;
   if (p.uninstallerPath === null) r.uninstallerPath = null;
   if (typeof p.uninstallerPath === "string") r.uninstallerPath = p.uninstallerPath.trim() || null;
   return r;
@@ -335,7 +374,10 @@ if (!app.requestSingleInstanceLock()) {
     });
     registrarIpc();
     criarJanela();
-    setTimeout(procurarDesinstaladoresQueFaltam, 1500);
+    setTimeout(() => {
+      conferirLaunchers();
+      procurarDesinstaladoresQueFaltam();
+    }, 1500);
     iniciarAtualizador(() => janela);
     app.on("activate", () => {
       if (BrowserWindow.getAllWindows().length === 0) criarJanela();

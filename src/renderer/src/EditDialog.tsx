@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import type { Game } from "../../shared/types.ts";
+import type { Game, LaunchVia } from "../../shared/types.ts";
+import { descreverLaunchVia, NOME_DO_LAUNCHER } from "../../shared/launcher-rules.ts";
 import { formatarTempoDeJogo } from "../../shared/format.ts";
 import { Capa } from "./GameCard.tsx";
 import { Modal } from "./Modal.tsx";
@@ -29,11 +30,28 @@ export function EditDialog({ game, rodando, onFechar, onRemover, onDesinstalar }
   const [desMexido, setDesMexido] = useState(false);
   const [procurando, setProcurando] = useState(false);
   const [salvando, setSalvando] = useState(false);
+  /** Launcher que o .exe precisa (Riot Client...), conferido a cada troca de .exe. */
+  const [via, setVia] = useState<LaunchVia | null>(game.launchVia ?? null);
+  const [usarLauncher, setUsarLauncher] = useState(game.launchVia !== null);
 
   // A procura do Covil ao abrir pode terminar com o diálogo aberto.
   useEffect(() => {
     if (!desMexido) setDes(game.uninstallerPath ?? "");
   }, [game.uninstallerPath, desMexido]);
+
+  // Confere de novo quando o .exe ou os argumentos mudam (com uma pausa na digitação).
+  useEffect(() => {
+    let vale = true;
+    const t = setTimeout(() => {
+      void api.detectLauncher(exe, args).then((v) => {
+        if (vale) setVia(v);
+      });
+    }, 300);
+    return () => {
+      vale = false;
+      clearTimeout(t);
+    };
+  }, [exe, args]);
 
   async function trocarExe() {
     const novo = await api.pickExe();
@@ -94,6 +112,7 @@ export function EditDialog({ game, rodando, onFechar, onRemover, onDesinstalar }
         args,
         runAsAdmin: admin,
         uninstallerPath: des.trim() || null,
+        ...(via ? { useLauncher: usarLauncher } : {}),
       });
       onFechar();
     } finally {
@@ -167,6 +186,26 @@ export function EditDialog({ game, rodando, onFechar, onRemover, onDesinstalar }
             <input type="checkbox" checked={admin} onChange={(e) => setAdmin(e.target.checked)} />
             Executar como administrador
           </label>
+
+          {via && (
+            <div className="campo-launcher">
+              <label className="caixa">
+                <input
+                  type="checkbox"
+                  checked={usarLauncher}
+                  onChange={(e) => setUsarLauncher(e.target.checked)}
+                />
+                Abrir pelo {NOME_DO_LAUNCHER[via.kind]}
+              </label>
+              <small>
+                {via.kind === "riot"
+                  ? `${via.name} só abre pelo Riot Client. `
+                  : `${via.name} abre pela ${NOME_DO_LAUNCHER[via.kind]}, como o atalho da loja. `}
+                O tempo conta enquanto o jogo estiver aberto, não o launcher.
+              </small>
+              {usarLauncher && <code className="comando">{descreverLaunchVia(via)}</code>}
+            </div>
+          )}
 
           <label className="campo">
             <span>Desinstalador</span>

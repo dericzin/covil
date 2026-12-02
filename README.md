@@ -45,8 +45,29 @@ O Electron já traz o que o app precisa: abrir processos, extrair ícones de
 - **Tempo de jogo:** conta enquanto o jogo roda, inclusive quando o `.exe`
   é só um launcher que abre outro e fecha (vale qualquer processo da pasta do
   jogo). Mostra "Rodando" no card.
+- **Jogos de loja que só abrem pelo launcher:** o League of Legends não abre
+  pelo `LeagueClient.exe` nem pelo `Game\League of Legends.exe`; quem abre é o
+  Riot Client (`RiotClientServices.exe --launch-product=league_of_legends
+  --launch-patchline=live`, igual ao atalho do menu Iniciar). Ao adicionar
+  (à mão, escaneando pasta ou "Escanear o PC") o Covil reconhece o jogo e
+  guarda o jeito certo de abrir:
+  - **Riot** (LoL, VALORANT, TFT, PBE): pela metadata em
+    `C:\ProgramData\Riot Games` (pasta de cada jogo e onde está o Riot Client).
+  - **Epic Games:** pelos manifestos em
+    `C:\ProgramData\Epic\EpicGamesLauncher\Data\Manifests`, abre com
+    `com.epicgames.launcher://apps/...?action=launch`.
+  - **Steam:** jogo dentro de `steamapps\common` com `appmanifest`, abre com
+    `steam://rungameid/<appid>`.
+
+  Em Editar aparece "Abrir pelo Riot Client" (ou Epic/Steam) com o comando;
+  desmarcando, abre o `.exe` direto. Jogos com argumentos próprios na Steam ou
+  na Epic abrem pelo `.exe` (a loja não passaria os argumentos). Jogos já
+  cadastrados são conferidos uma vez ao abrir o Covil. O tempo conta só
+  enquanto houver processo da pasta do jogo aberto (LoL: `LeagueClient.exe`,
+  `League of Legends.exe`), nunca o launcher, que fica aberto sempre; começa
+  quando o jogo aparece, não no clique (login e atualização não contam).
 - **Editar:** nome, capa (imagem local; sem capa, usa o ícone do `.exe`),
-  executável, pasta de trabalho, argumentos, administrador e desinstalador.
+  executável, pasta de trabalho, argumentos, administrador, launcher e desinstalador.
 - **Desinstalar** (menu do jogo, botão direito, ou Editar): roda o desinstalador
   que veio com o jogo. O Covil acha sozinho `unins000.exe` (Inno; o de número
   mais alto ganha), `uninst.exe`/`Uninstall*.exe` (NSIS e outros) na pasta do
@@ -152,10 +173,12 @@ npm start          # abre a versão compilada
 ```
 src/main/       processo principal: janela, IPC, biblioteca (store.ts),
                 escaneamento (scanner.ts), varredura do PC (full-scan*.ts, num
-                worker_thread), abrir e acompanhar jogos (launcher.ts)
+                worker_thread), abrir e acompanhar jogos (launcher.ts), achar
+                o launcher da loja (launcher-detect.ts)
 src/preload/    ponte segura entre a janela e o processo principal
 src/renderer/   interface em React (grade, editar, escanear)
-src/shared/     tipos e regras puras (scan-rules.ts, full-scan-rules.ts, format.ts), testadas em tests/
+src/shared/     tipos e regras puras (scan-rules.ts, full-scan-rules.ts, launcher-rules.ts,
+                format.ts), testadas em tests/
 ```
 
 ## Limitações conhecidas
@@ -165,6 +188,12 @@ src/shared/     tipos e regras puras (scan-rules.ts, full-scan-rules.ts, format.
   só um launcher, a contagem para quando o launcher fechar.
 - Fechar o Covil com um jogo aberto conta o tempo até aquele momento; o
   resto da sessão não entra.
+- Jogo aberto pelo launcher (Riot, Epic, Steam): se você não estiver logado,
+  o launcher pede o login antes. O Covil espera até 15 minutos o jogo aparecer;
+  depois disso desiste e não conta nada. Pelo launcher, "administrador",
+  argumentos e pasta de trabalho do Covil não valem (vale o que a loja usa).
+- EA app e Ubisoft Connect ainda não são reconhecidos: esses jogos abrem pelo
+  `.exe`, como antes.
 - O ícone extraído do `.exe` é pequeno (32 px). Para uma capa bonita, escolha
   uma imagem em Editar.
 

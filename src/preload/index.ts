@@ -15,6 +15,7 @@ const api: LauncherApi = {
   launch: (id) => ipcRenderer.invoke("games:launch", id),
   openFolder: (id) => ipcRenderer.invoke("games:open-folder", id),
   findUninstaller: (exePath) => ipcRenderer.invoke("uninstall:find", exePath),
+  detectLauncher: (exePath, args) => ipcRenderer.invoke("launcher:detect", exePath, args),
   uninstallInfo: (id) => ipcRenderer.invoke("uninstall:info", id),
   uninstall: (id, silent) => ipcRenderer.invoke("uninstall:run", id, silent),
   onLibraryChanged: (cb) => {

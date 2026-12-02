@@ -1,9 +1,11 @@
+import { shell } from "electron";
 import { execFile, spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import type { Game } from "../shared/types.ts";
 import { separarArgumentos } from "../shared/scan-rules.ts";
 import { aspasPS } from "../shared/powershell.ts";
+import { abrePorEndereco, NOME_DO_LAUNCHER } from "../shared/launcher-rules.ts";
 
 // Abre o jogo e acompanha enquanto ele roda.
 //
@@ -12,12 +14,20 @@ import { aspasPS } from "../shared/powershell.ts";
 // acompanhamento continua enquanto houver algum processo rodando a partir da
 // pasta do jogo. Processos como administrador não mostram o caminho para um
 // app comum; nesse caso vale o processo aberto pelo PowerShell (-Wait).
+//
+// Jogos de loja (LoL pelo Riot Client, Epic, Steam) abrem pelo launcher deles
+// (game.launchVia) e o tempo conta só quando algum processo da pasta do jogo
+// aparece: o launcher em si fica aberto sempre e não é jogar.
 
 const INTERVALO_MS = 5000;
 const TOLERANCIA_INICIO_MS = 4000;
+/** Quanto esperar o launcher abrir o jogo (login, atualização) antes de desistir. */
+const ESPERA_PELO_LAUNCHER_MS = 15 * 60 * 1000;
 
 interface Sessao {
   inicio: Date;
+  /** Jogo aberto de fato (pelo launcher, só depois que o processo do jogo aparece). */
+  contando: boolean;
 }
 
 const sessoes = new Map<string, Sessao>();
@@ -28,9 +38,9 @@ export function rodando(): string[] {
   return [...sessoes.keys()];
 }
 
-/** Fecha todas as sessões abertas (o launcher vai sair) e devolve o início de cada uma. */
+/** Fecha todas as sessões abertas (o Covil vai sair) e devolve o início das que contam. */
 export function encerrarAcompanhamento(): { id: string; inicio: Date }[] {
-  const abertas = [...sessoes].map(([id, s]) => ({ id, inicio: s.inicio }));
+  const abertas = [...sessoes].filter(([, s]) => s.contando).map(([id, s]) => ({ id, inicio: s.inicio }));
   sessoes.clear();
   return abertas;
 }
@@ -59,9 +69,12 @@ function caminhosDosProcessos(): Promise<string[]> {
   });
 }
 
-/** Pasta vigiada: a do .exe, se não for rasa demais (ex.: "D:\"). */
+/**
+ * Pasta vigiada: a do jogo na loja (LoL: C:\Riot Games\League of Legends, e não
+ * a do Riot Client, que fica aberto sempre) ou a do .exe; nunca uma rasa demais (ex.: "D:\").
+ */
 function pastaVigiada(game: Game): string | null {
-  const dir = path.resolve(path.dirname(game.exePath));
+  const dir = path.resolve(game.launchVia?.watchDir || path.dirname(game.exePath));
   const partes = dir.split(path.sep).filter(Boolean);
   if (partes.length < 2) return null;
   return dir.toLowerCase() + path.sep;
@@ -97,27 +110,49 @@ export function nomesDosProcessos(): Promise<string[]> {
   });
 }
 
+interface Comando {
+  exe: string;
+  args: string;
+  cwd: string;
+  admin: boolean;
+}
+
+/** O que rodar: o .exe do jogo ou o launcher dele (Riot Client). */
+function comandoDoJogo(game: Game): Comando {
+  const via = game.launchVia;
+  if (via && !abrePorEndereco(via)) {
+    // O Riot Client não precisa de administrador; o jogo pede sozinho se quiser.
+    return { exe: via.target, args: via.args, cwd: path.dirname(via.target), admin: false };
+  }
+  return {
+    exe: game.exePath,
+    args: game.args,
+    cwd: game.workingDir || path.dirname(game.exePath),
+    admin: game.runAsAdmin,
+  };
+}
+
 /** Inicia o processo e devolve uma promessa com o código de saída. */
-function iniciarProcesso(game: Game): Promise<{ saida: Promise<number | null> }> {
+function iniciarProcesso(cmd: Comando): Promise<{ saida: Promise<number | null> }> {
   return new Promise((resolve, reject) => {
-    const cwd = game.workingDir || path.dirname(game.exePath);
+    const { cwd } = cmd;
     let child;
-    if (game.runAsAdmin) {
+    if (cmd.admin) {
       const partes = [
         "Start-Process",
-        `-FilePath ${aspasPS(game.exePath)}`,
+        `-FilePath ${aspasPS(cmd.exe)}`,
         `-WorkingDirectory ${aspasPS(cwd)}`,
         "-Verb RunAs",
         "-Wait",
       ];
-      if (game.args.trim()) partes.push(`-ArgumentList ${aspasPS(game.args.trim())}`);
+      if (cmd.args.trim()) partes.push(`-ArgumentList ${aspasPS(cmd.args.trim())}`);
       child = spawn(
         "powershell.exe",
         ["-NoProfile", "-NonInteractive", "-Command", partes.join(" ")],
         { cwd, windowsHide: true, stdio: "ignore" },
       );
     } else {
-      child = spawn(game.exePath, separarArgumentos(game.args), {
+      child = spawn(cmd.exe, separarArgumentos(cmd.args), {
         cwd,
         detached: true,
         stdio: "ignore",
@@ -149,27 +184,54 @@ export async function jogar(
   aoTerminar: FimDeSessao,
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   if (sessoes.has(game.id)) return { ok: false, error: "Esse jogo já tá aberto." };
-  if (!fs.existsSync(game.exePath)) {
-    return { ok: false, error: "Não achei o executável. Confere o caminho em Editar." };
-  }
-  const cwd = game.workingDir || path.dirname(game.exePath);
-  if (!fs.existsSync(cwd)) {
-    return { ok: false, error: "A pasta de trabalho sumiu. Confere em Editar." };
+  const via = game.launchVia ?? null;
+
+  let saida: Promise<number | null> | null = null;
+  if (via && abrePorEndereco(via)) {
+    try {
+      await shell.openExternal(via.target);
+    } catch {
+      return { ok: false, error: `Não deu pra chamar a ${NOME_DO_LAUNCHER[via.kind]}. Ela tá instalada?` };
+    }
+  } else {
+    const cmd = comandoDoJogo(game);
+    if (!fs.existsSync(cmd.exe)) {
+      return {
+        ok: false,
+        error: via
+          ? `Não achei o ${NOME_DO_LAUNCHER[via.kind]}. Reinstala ele ou desliga "Abrir pelo launcher" em Editar.`
+          : "Não achei o executável. Confere o caminho em Editar.",
+      };
+    }
+    if (!fs.existsSync(cmd.cwd)) {
+      return { ok: false, error: "A pasta de trabalho sumiu. Confere em Editar." };
+    }
+    try {
+      ({ saida } = await iniciarProcesso(cmd));
+    } catch (e) {
+      return { ok: false, error: mensagemDeErro(e as NodeJS.ErrnoException, game) };
+    }
   }
 
-  let saida: Promise<number | null>;
-  try {
-    ({ saida } = await iniciarProcesso(game));
-  } catch (e) {
-    return { ok: false, error: mensagemDeErro(e as NodeJS.ErrnoException, game) };
-  }
-
-  const inicio = new Date();
-  sessoes.set(game.id, { inicio });
+  const sessao: Sessao = { inicio: new Date(), contando: !via };
+  sessoes.set(game.id, sessao);
   aoMudar();
 
+  const terminar = (inicio: Date, fim: Date, contar: boolean) => {
+    if (sessoes.get(game.id) !== sessao) return; // já contado ao fechar o launcher
+    sessoes.delete(game.id);
+    aoTerminar(game.id, inicio, fim, contar);
+    aoMudar();
+  };
+
+  if (via) {
+    void acompanharPeloLauncher(game, sessao, terminar);
+    return { ok: true };
+  }
+
   void (async () => {
-    const codigo = await saida;
+    const codigo = await saida!;
+    const inicio = sessao.inicio;
     let fim = new Date();
     // UAC cancelado: PowerShell sai com erro logo de cara. Não conta sessão.
     const cancelado = game.runAsAdmin && codigo !== 0 && fim.getTime() - inicio.getTime() < 60000;
@@ -182,11 +244,43 @@ export async function jogar(
         await esperar(INTERVALO_MS);
       }
     }
-    if (!sessoes.has(game.id)) return; // já contado ao fechar o launcher
-    sessoes.delete(game.id);
-    aoTerminar(game.id, inicio, fim, !cancelado);
-    aoMudar();
+    terminar(inicio, fim, !cancelado);
   })();
 
   return { ok: true };
+}
+
+/**
+ * Jogo aberto pelo launcher (Riot Client, Epic, Steam): o launcher fica aberto
+ * por conta própria, então o que vale é a pasta do jogo. Espera o jogo aparecer
+ * (login, atualização...) e conta só a partir daí, até ele fechar.
+ */
+async function acompanharPeloLauncher(
+  game: Game,
+  sessao: Sessao,
+  terminar: (inicio: Date, fim: Date, contar: boolean) => void,
+): Promise<void> {
+  const pasta = pastaVigiada(game);
+  const limite = Date.now() + ESPERA_PELO_LAUNCHER_MS;
+  let visto: Date | null = null;
+  let fim = new Date();
+  let faltas = 0;
+  while (pasta && sessoes.get(game.id) === sessao) {
+    if (await algoDaPastaRodando(pasta)) {
+      if (!visto) {
+        visto = new Date();
+        sessao.inicio = visto;
+        sessao.contando = true;
+      }
+      fim = new Date();
+      faltas = 0;
+    } else if (visto) {
+      // Duas olhadas sem nada: fechou (uma só pode ser a troca do cliente pela partida).
+      if (++faltas >= 2) break;
+    } else if (Date.now() > limite) {
+      break; // nunca abriu: não conta
+    }
+    await esperar(INTERVALO_MS);
+  }
+  terminar(visto ?? sessao.inicio, fim, !!visto);
 }

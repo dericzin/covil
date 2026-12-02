@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type { Game, GamePatch, NewGame } from "../shared/types.ts";
 import { acharDesinstalador } from "./uninstall-finder.ts";
+import { detectarLauncher } from "./launcher-detect.ts";
 
 // Biblioteca em JSON na pasta de dados do app
 // (%APPDATA%\Covil\library.json). Capas em %APPDATA%\Covil\covers.
@@ -94,6 +95,7 @@ export function adicionar(novos: NewGame[]): Game[] {
       lastPlayedAt: null,
       playSeconds: 0,
       uninstallerPath: acharDesinstalador(n.exePath),
+      launchVia: detectarLauncher(n.exePath, n.args ?? ""),
     };
     games.push(g);
     criados.push(g);

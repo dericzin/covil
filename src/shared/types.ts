@@ -19,6 +19,23 @@ export interface Game {
    * Ausente nas bibliotecas antigas: o Covil procura ao abrir.
    */
   uninstallerPath?: string | null;
+  /**
+   * Jogo que só abre pelo launcher da loja (LoL pelo Riot Client etc.). null: abre
+   * o .exe direto. Ausente nas bibliotecas antigas: o Covil confere ao abrir.
+   */
+  launchVia?: LaunchVia | null;
+}
+
+/** Como abrir um jogo pelo launcher dele (ver src/shared/launcher-rules.ts). */
+export interface LaunchVia {
+  kind: "riot" | "epic" | "steam";
+  /** Executável do launcher (Riot) ou endereço (steam://, com.epicgames.launcher://). */
+  target: string;
+  args: string;
+  /** Pasta do jogo: o tempo conta enquanto algum processo dela estiver aberto. */
+  watchDir: string;
+  /** Nome do jogo na loja. */
+  name: string;
 }
 
 export type NewGame = Pick<Game, "name" | "exePath"> &
@@ -26,7 +43,10 @@ export type NewGame = Pick<Game, "name" | "exePath"> &
 
 export type GamePatch = Partial<
   Pick<Game, "name" | "exePath" | "workingDir" | "args" | "runAsAdmin" | "favorite" | "uninstallerPath">
->;
+> & {
+  /** true: abre pelo launcher achado para o .exe; false: abre o .exe direto. */
+  useLauncher?: boolean;
+};
 
 /** O que a tela precisa para perguntar antes de desinstalar. */
 export interface UninstallInfo {
@@ -111,6 +131,8 @@ export interface LauncherApi {
   openFolder(id: string): Promise<void>;
   // Desinstalar com o desinstalador do jogo
   findUninstaller(exePath: string): Promise<string | null>;
+  /** Launcher que este .exe precisa (Riot Client, Epic, Steam), se algum. */
+  detectLauncher(exePath: string, args: string): Promise<LaunchVia | null>;
   uninstallInfo(id: string): Promise<UninstallInfo>;
   uninstall(id: string, silent: boolean): Promise<UninstallResult>;
   onLibraryChanged(cb: (games: Game[]) => void): () => void;

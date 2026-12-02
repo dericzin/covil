@@ -128,7 +128,7 @@ const PASTAS_DE_JOGOS =
 
 /** Subpastas genéricas onde o .exe costuma ficar ("Binaries\Win64", "bin"). */
 const PASTAS_GENERICAS =
-  /^(bin|bin32|bin64|binaries|win32|win64|x64|x86|wingdk|windows|game|release|retail|shipping|app|exe|executable|launcher)$/i;
+  /^(bin|bin32|bin64|binaries|win32|win64|x64|x86|wingdk|windows|game|release|retail|shipping|app|exe|executable|launcher|live|pbe)$/i;
 
 export function pastaGenerica(nome: string): boolean {
   return PASTAS_GENERICAS.test(nome);
@@ -197,7 +197,7 @@ const NAO_JOGO = new RegExp(
       "virtualbox", "vmware", "docker", "postman", "blender", "gimp", "audacity", "handbrake",
       "qbittorrent", "utorrent", "ccleaner", "cpu-?z", "gpu-?z", "hwmonitor", "msi afterburner",
       "rivatuner", "epic games launcher", "steam", "battle\\.net", "ubisoft connect", "ea app",
-      "ea desktop", "origin", "gog galaxy", "xbox app", "playnite", "hydra", "heroic",
+      "ea desktop", "origin", "riot client", "riot vanguard", "gog galaxy", "xbox app", "playnite", "hydra", "heroic",
       "uninstall", "backup",
     ].join("|") +
     ")(?![a-z0-9])",

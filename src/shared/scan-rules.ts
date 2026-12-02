@@ -172,7 +172,7 @@ export function ordenarExes(exes: ExeInfo[], folderName: string): ExeInfo[] {
 }
 
 const PASTAS_GENERICAS =
-  /^(bin|bin32|bin64|binaries|win32|win64|x64|x86|game|games|release|retail|shipping|app|data)$/i;
+  /^(bin|bin32|bin64|binaries|win32|win64|x64|x86|game|games|release|retail|shipping|app|data|live|pbe)$/i;
 
 /**
  * Nome sugerido ao adicionar um .exe à mão: o da pasta do jogo, subindo pelas
