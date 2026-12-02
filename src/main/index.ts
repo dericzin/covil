@@ -2,10 +2,13 @@ import { app, BrowserWindow, dialog, ipcMain, net, protocol, shell } from "elect
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import type { GamePatch, NewGame } from "../shared/types.ts";
+import type { Game, GamePatch, NewGame, UninstallInfo, UninstallResult } from "../shared/types.ts";
+import { argumentosSilenciosos, pastaDoJogo, tipoDeDesinstalador } from "../shared/uninstall-rules.ts";
 import * as store from "./store.ts";
 import { escanear } from "./scanner.ts";
-import { encerrarAcompanhamento, jogar, rodando } from "./launcher.ts";
+import { encerrarAcompanhamento, jogar, jogoAberto, nomesDosProcessos, rodando } from "./launcher.ts";
+import { acharDesinstalador } from "./uninstall-finder.ts";
+import { abrirDesinstalador, acompanharDesinstalacao, comTrava, desinstalando } from "./uninstaller.ts";
 import { cancelarVarredura, iniciarVarredura, listarDiscos } from "./full-scan-main.ts";
 import { migrarPastaAntiga } from "./migracao.ts";
 import icone from "../../build/icon.ico?asset";
@@ -124,8 +127,13 @@ function registrarIpc(): void {
 
   ipcMain.handle("games:update", async (_e, id: string, patch: GamePatch) => {
     const antes = store.obter(id).exePath;
-    const g = store.atualizar(id, limparPatch(patch));
-    if (g.exePath !== antes) await extrairIcone(id, g.exePath);
+    const limpo = limparPatch(patch);
+    const g = store.atualizar(id, limpo);
+    if (g.exePath !== antes) {
+      // Trocou o .exe sem dizer o desinstalador: procura de novo.
+      if (!("uninstallerPath" in limpo)) store.atualizar(id, { uninstallerPath: acharDesinstalador(g.exePath) });
+      await extrairIcone(id, g.exePath);
+    }
     avisarBiblioteca();
     return store.obter(id);
   });
@@ -195,7 +203,49 @@ function registrarIpc(): void {
   ipcMain.handle("fullscan:rejected-count", () => store.listarRecusados().length);
   ipcMain.handle("fullscan:forget-rejected", () => store.esquecerRecusados());
 
+  // ---------- Desinstalar com o desinstalador do jogo ----------
+  ipcMain.handle("uninstall:find", (_e, exe: unknown) =>
+    typeof exe === "string" && exe.trim() ? acharDesinstalador(exe.trim()) : null,
+  );
+
+  ipcMain.handle("uninstall:info", (_e, id: string) => infoDeDesinstalacao(store.obter(id)));
+
+  ipcMain.handle("uninstall:run", async (_e, id: string, silencioso: unknown): Promise<UninstallResult> => {
+    if (desinstalando(id)) return { status: "erro", error: "Esse jogo já tá sendo desinstalado." };
+    return comTrava(id, async () => {
+      const game = store.obter(id);
+      const info = await infoDeDesinstalacao(game);
+      if (!info.uninstaller) {
+        return { status: "erro", error: "Não achei o desinstalador desse jogo. Escolhe um em Editar." };
+      }
+      if (info.running) {
+        return { status: "erro", error: "O jogo tá aberto. Fecha ele antes de desinstalar." };
+      }
+      const args = silencioso === true ? (argumentosSilenciosos(tipoDeDesinstalador(info.uninstaller)) ?? []) : [];
+      let saida: Promise<{ cancelouAdmin: boolean }>;
+      try {
+        saida = abrirDesinstalador(info.uninstaller, args);
+        // Erro ao abrir aparece logo; espera um instante para não confundir com "continua lá".
+        await Promise.race([saida, new Promise((r) => setTimeout(r, 300))]);
+      } catch (e) {
+        return { status: "erro", error: `Não deu pra abrir o desinstalador (${(e as Error).message}).` };
+      }
+      try {
+        return await acompanharDesinstalacao({
+          exePath: game.exePath,
+          pasta: info.folder,
+          desinstalador: info.uninstaller,
+          saida,
+          nomesDosProcessos,
+        });
+      } catch (e) {
+        return { status: "erro", error: `Não deu pra abrir o desinstalador (${(e as Error).message}).` };
+      }
+    });
+  });
+
   ipcMain.handle("games:launch", async (_e, id: string) => {
+    if (desinstalando(id)) return { ok: false, error: "Esse jogo tá sendo desinstalado." };
     const game = store.obter(id);
     const r = await jogar(game, avisarRodando, (gid, inicio, fim, contar) => {
       if (contar) store.registrarSessao(gid, inicio, fim);
@@ -214,6 +264,40 @@ function registrarIpc(): void {
   });
 }
 
+/**
+ * Desinstalador salvo (se ainda existe) ou um achado agora; a pasta que ele
+ * cuida; e se o jogo está aberto.
+ */
+async function infoDeDesinstalacao(game: Game): Promise<UninstallInfo> {
+  let des = game.uninstallerPath ?? null;
+  if (!des || !fs.existsSync(des)) {
+    const achado = acharDesinstalador(game.exePath);
+    if (achado !== (game.uninstallerPath ?? null)) {
+      store.atualizar(game.id, { uninstallerPath: achado });
+      avisarBiblioteca();
+    }
+    des = achado;
+  }
+  const folder = pastaDoJogo(game.exePath, des);
+  return {
+    uninstaller: des,
+    folder,
+    silentAvailable: !!des && argumentosSilenciosos(tipoDeDesinstalador(des)) !== null,
+    running: await jogoAberto(game, folder),
+  };
+}
+
+/** Bibliotecas de antes do "Desinstalar": procura o desinstalador de cada jogo uma vez. */
+function procurarDesinstaladoresQueFaltam(): void {
+  let mudou = false;
+  for (const g of store.listar()) {
+    if (g.uninstallerPath !== undefined) continue;
+    store.atualizar(g.id, { uninstallerPath: acharDesinstalador(g.exePath) });
+    mudou = true;
+  }
+  if (mudou) avisarBiblioteca();
+}
+
 /** Só os campos editáveis passam do renderer para o arquivo. */
 function limparPatch(p: GamePatch): GamePatch {
   const r: GamePatch = {};
@@ -223,6 +307,8 @@ function limparPatch(p: GamePatch): GamePatch {
   if (typeof p.args === "string") r.args = p.args;
   if (typeof p.runAsAdmin === "boolean") r.runAsAdmin = p.runAsAdmin;
   if (typeof p.favorite === "boolean") r.favorite = p.favorite;
+  if (p.uninstallerPath === null) r.uninstallerPath = null;
+  if (typeof p.uninstallerPath === "string") r.uninstallerPath = p.uninstallerPath.trim() || null;
   return r;
 }
 
@@ -244,6 +330,7 @@ if (!app.requestSingleInstanceLock()) {
     });
     registrarIpc();
     criarJanela();
+    setTimeout(procurarDesinstaladoresQueFaltam, 1500);
     app.on("activate", () => {
       if (BrowserWindow.getAllWindows().length === 0) criarJanela();
     });

@@ -46,8 +46,19 @@ O Electron já traz o que o app precisa: abrir processos, extrair ícones de
   é só um launcher que abre outro e fecha (vale qualquer processo da pasta do
   jogo). Mostra "Rodando" no card.
 - **Editar:** nome, capa (imagem local; sem capa, usa o ícone do `.exe`),
-  executável, pasta de trabalho, argumentos, administrador, remover (só da
-  biblioteca, os arquivos do jogo ficam).
+  executável, pasta de trabalho, argumentos, administrador e desinstalador.
+- **Desinstalar** (menu do jogo, botão direito, ou Editar): roda o desinstalador
+  que veio com o jogo. O Covil acha sozinho `unins000.exe` (Inno; o de número
+  mais alto ganha), `uninst.exe`/`Uninstall*.exe` (NSIS e outros) na pasta do
+  jogo, nas pastas genéricas acima do `.exe` (`BinariesWin64`), na de mesmo
+  nome acima (`StrayStray`) e nas subpastas; nunca na raiz do disco nem em
+  pastas vizinhas. Dá para trocar em Editar. Pede confirmação com a pasta,
+  recusa com o jogo aberto, abre pelo Windows (o UAC aparece se o desinstalador
+  pedir) e tem modo silencioso opcional (`/VERYSILENT` no Inno, `/S` no NSIS).
+  Como o Inno se copia para `%TEMP%_iu*.tmp` e o `.exe` sai na hora, o Covil
+  segue a cópia e confere se o `.exe` do jogo sumiu; sumiu, pergunta se tira
+  da biblioteca (marcado). Se o jogo ficou, avisa e não mexe em nada.
+- **Remover da biblioteca:** só tira da lista; os arquivos ficam no PC.
 
 Os dados ficam em `%APPDATA%\Covil\`: `library.json` com a biblioteca, `recusados.json` com as pastas
 escondidas na varredura e `covers\` com as capas e os ícones.
@@ -134,6 +145,9 @@ A variável `COVIL_DADOS` troca a pasta de dados (biblioteca e capas) e pula a m
 ```powershell
 $env:COVIL_DADOS = "$env:TEMP\covil-teste"; npm run dev
 ```
+
+Para testar Desinstalar sem apagar jogo de verdade, `scripts/desinstalador-falso.cs`
+vira um `unins000.exe` falso (instruções no arquivo) que imita o Inno e apaga a pasta onde está.
 
 E `COVIL_VARRER` troca os discos de "Escanear o PC" por pastas (separadas
 por `;`), para testar a varredura sem percorrer os discos de verdade:

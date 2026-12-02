@@ -12,20 +12,28 @@ function pastaDe(exe: string): string {
 
 interface Props {
   game: Game;
+  rodando: boolean;
   onFechar: () => void;
-  onRemovido: () => void;
+  onRemover: () => void;
+  onDesinstalar: () => void;
 }
 
-export function EditDialog({ game, onFechar, onRemovido }: Props) {
+export function EditDialog({ game, rodando, onFechar, onRemover, onDesinstalar }: Props) {
   const [nome, setNome] = useState(game.name);
   const [exe, setExe] = useState(game.exePath);
   const [pasta, setPasta] = useState(game.workingDir);
   const [args, setArgs] = useState(game.args);
   const [admin, setAdmin] = useState(game.runAsAdmin);
-  const [confirmandoRemocao, setConfirmandoRemocao] = useState(false);
+  const [des, setDes] = useState(game.uninstallerPath ?? "");
+  /** O usuário escolheu o desinstalador à mão: a procura automática não mexe mais. */
+  const [desMexido, setDesMexido] = useState(false);
+  const [procurando, setProcurando] = useState(false);
   const [salvando, setSalvando] = useState(false);
 
-  useEffect(() => setConfirmandoRemocao(false), [game.id]);
+  // A procura do Covil ao abrir pode terminar com o diálogo aberto.
+  useEffect(() => {
+    if (!desMexido) setDes(game.uninstallerPath ?? "");
+  }, [game.uninstallerPath, desMexido]);
 
   async function trocarExe() {
     const novo = await api.pickExe();
@@ -33,6 +41,36 @@ export function EditDialog({ game, onFechar, onRemovido }: Props) {
     // Pasta que seguia o .exe antigo acompanha o novo.
     if (!pasta.trim() || pasta === pastaDe(exe)) setPasta(pastaDe(novo));
     setExe(novo);
+    if (!desMexido || !des.trim()) {
+      const achado = await api.findUninstaller(novo);
+      setDes(achado ?? "");
+    }
+  }
+
+  async function trocarDesinstalador() {
+    const novo = await api.pickExe();
+    if (!novo) return;
+    setDes(novo);
+    setDesMexido(true);
+  }
+
+  async function procurarDesinstalador() {
+    setProcurando(true);
+    try {
+      const achado = await api.findUninstaller(exe);
+      setDes(achado ?? "");
+      setDesMexido(false);
+    } finally {
+      setProcurando(false);
+    }
+  }
+
+  async function desinstalar() {
+    // Desinstalador trocado e ainda não salvo: vale o que está no campo.
+    if (des.trim() !== (game.uninstallerPath ?? "")) {
+      await api.updateGame(game.id, { uninstallerPath: des.trim() || null });
+    }
+    onDesinstalar();
   }
 
   async function trocarPasta() {
@@ -55,20 +93,12 @@ export function EditDialog({ game, onFechar, onRemovido }: Props) {
         workingDir: pasta,
         args,
         runAsAdmin: admin,
+        uninstallerPath: des.trim() || null,
       });
       onFechar();
     } finally {
       setSalvando(false);
     }
-  }
-
-  async function remover() {
-    if (!confirmandoRemocao) {
-      setConfirmandoRemocao(true);
-      return;
-    }
-    await api.removeGame(game.id);
-    onRemovido();
   }
 
   return (
@@ -138,10 +168,57 @@ export function EditDialog({ game, onFechar, onRemovido }: Props) {
             Executar como administrador
           </label>
 
-          <div className="rodape">
-            <button type="button" className="btn perigo" onClick={() => void remover()}>
-              {confirmandoRemocao ? "Confirmar: tirar do Covil" : "Remover"}
+          <label className="campo">
+            <span>Desinstalador</span>
+            <div className="com-botao">
+              <input
+                value={des}
+                onChange={(e) => {
+                  setDes(e.target.value);
+                  setDesMexido(true);
+                }}
+                placeholder="Nenhum achado na pasta do jogo"
+                spellCheck={false}
+              />
+              <button type="button" className="btn" onClick={() => void procurarDesinstalador()} disabled={procurando}>
+                Achar
+              </button>
+              <button type="button" className="btn" onClick={() => void trocarDesinstalador()}>
+                Escolher
+              </button>
+            </div>
+            <small>O que veio com o jogo, como unins000.exe ou Uninstall.exe. Usado em Desinstalar.</small>
+          </label>
+
+          <div className="editar-perigo">
+            <div>
+              <strong>Desinstalar</strong>
+              <small>
+                {!des.trim()
+                  ? "Sem desinstalador: acha ou escolhe um acima."
+                  : rodando
+                    ? "Fecha o jogo antes de desinstalar."
+                    : "Roda o desinstalador do jogo e apaga os arquivos do PC."}
+              </small>
+            </div>
+            <button
+              type="button"
+              className="btn perigo"
+              disabled={!des.trim() || rodando}
+              onClick={() => void desinstalar()}
+            >
+              Desinstalar…
             </button>
+            <div>
+              <strong>Remover da biblioteca</strong>
+              <small>Só tira da lista do Covil. Os arquivos ficam no PC.</small>
+            </div>
+            <button type="button" className="btn" onClick={onRemover}>
+              Remover…
+            </button>
+          </div>
+
+          <div className="rodape">
             <span className="espaco" />
             <button type="button" className="btn" onClick={onFechar}>
               Cancelar
@@ -150,9 +227,6 @@ export function EditDialog({ game, onFechar, onRemovido }: Props) {
               Salvar
             </button>
           </div>
-          {confirmandoRemocao && (
-            <p className="dica">Só sai do Covil. Os arquivos do jogo ficam no PC.</p>
-          )}
         </div>
       </form>
     </Modal>

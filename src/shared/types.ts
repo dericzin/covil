@@ -14,14 +14,36 @@ export interface Game {
   addedAt: string;
   lastPlayedAt: string | null;
   playSeconds: number;
+  /**
+   * Desinstalador que veio com o jogo (unins000.exe, Uninstall.exe...). null: não achado.
+   * Ausente nas bibliotecas antigas: o Covil procura ao abrir.
+   */
+  uninstallerPath?: string | null;
 }
 
 export type NewGame = Pick<Game, "name" | "exePath"> &
   Partial<Pick<Game, "workingDir" | "args" | "runAsAdmin">>;
 
 export type GamePatch = Partial<
-  Pick<Game, "name" | "exePath" | "workingDir" | "args" | "runAsAdmin" | "favorite">
+  Pick<Game, "name" | "exePath" | "workingDir" | "args" | "runAsAdmin" | "favorite" | "uninstallerPath">
 >;
+
+/** O que a tela precisa para perguntar antes de desinstalar. */
+export interface UninstallInfo {
+  /** null: nenhum desinstalador achado. */
+  uninstaller: string | null;
+  /** Pasta que o desinstalador vai apagar. */
+  folder: string;
+  /** Inno ou NSIS: dá para rodar sem janelas. */
+  silentAvailable: boolean;
+  /** Jogo aberto: não dá para desinstalar agora. */
+  running: boolean;
+}
+
+export type UninstallResult =
+  | { status: "removido"; sobrouPasta: boolean }
+  | { status: "continua"; cancelouAdmin: boolean }
+  | { status: "erro"; error: string };
 
 export interface ScanCandidate {
   /** Pasta do jogo (primeiro nível dentro da pasta escaneada). */
@@ -79,6 +101,10 @@ export interface LauncherApi {
   scanFolder(folder: string): Promise<ScanResult>;
   launch(id: string): Promise<{ ok: true } | { ok: false; error: string }>;
   openFolder(id: string): Promise<void>;
+  // Desinstalar com o desinstalador do jogo
+  findUninstaller(exePath: string): Promise<string | null>;
+  uninstallInfo(id: string): Promise<UninstallInfo>;
+  uninstall(id: string, silent: boolean): Promise<UninstallResult>;
   onLibraryChanged(cb: (games: Game[]) => void): () => void;
   // Varredura do computador
   listDrives(): Promise<DriveInfo[]>;

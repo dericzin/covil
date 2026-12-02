@@ -4,6 +4,7 @@ import { nomeSugeridoParaExe } from "../../shared/scan-rules.ts";
 import { version } from "../../../package.json";
 import { GameCard, GameRow, type AcoesDoJogo } from "./GameCard.tsx";
 import { EditDialog } from "./EditDialog.tsx";
+import { RemoveDialog, UninstallDialog } from "./UninstallDialog.tsx";
 import { ScanDialog } from "./ScanDialog.tsx";
 import { FullScanPage } from "./FullScanPage.tsx";
 import { Menu } from "./Menu.tsx";
@@ -71,6 +72,9 @@ export function App() {
   const [ordem, setOrdem] = useState<Ordem>("nome");
   const [visao, setVisao] = useState<Visao>(lerVisao);
   const [editando, setEditando] = useState<string | null>(null);
+  const [desinstalando, setDesinstalando] = useState<string | null>(null);
+  const [removendo, setRemovendo] = useState<string | null>(null);
+  const guardado = useRef<Game | undefined>(undefined);
   const [escaneando, setEscaneando] = useState(false);
   const [tela, setTela] = useState<"biblioteca" | "varredura">("biblioteca");
   const [varredura, setVarredura] = useState({ varrendo: false, achados: 0 });
@@ -182,6 +186,10 @@ export function App() {
   }
 
   const jogoEditado = editando ? games.find((g) => g.id === editando) : undefined;
+  // O diálogo de desinstalar guarda o jogo: ele some da lista antes do diálogo fechar.
+  const jogoDesinstalado = desinstalando ? (games.find((g) => g.id === desinstalando) ?? guardado.current) : undefined;
+  if (jogoDesinstalado) guardado.current = jogoDesinstalado;
+  const jogoRemovido = removendo ? games.find((g) => g.id === removendo) : undefined;
   // Primeiro jogo de cada letra recebe a âncora do índice.
   const vistas = new Set<string>();
 
@@ -409,16 +417,77 @@ export function App() {
               Abrir pasta do jogo
             </button>
           </li>
+          <li role="separator">
+            <hr />
+          </li>
+          <li>
+            <button
+              role="menuitem"
+              className="perigo"
+              disabled={!contexto.game.uninstallerPath || rodando.includes(contexto.game.id)}
+              title={
+                !contexto.game.uninstallerPath
+                  ? "Não achei o desinstalador na pasta do jogo. Dá para escolher em Editar."
+                  : "Roda o desinstalador do jogo e apaga os arquivos do PC"
+              }
+              onClick={() => setDesinstalando(contexto.game.id)}
+            >
+              Desinstalar…
+              {!contexto.game.uninstallerPath ? (
+                <small>Sem desinstalador na pasta do jogo</small>
+              ) : rodando.includes(contexto.game.id) ? (
+                <small>Fecha o jogo antes</small>
+              ) : null}
+            </button>
+          </li>
+          <li>
+            <button
+              role="menuitem"
+              title="Só tira da lista do Covil; os arquivos ficam no PC"
+              onClick={() => setRemovendo(contexto.game.id)}
+            >
+              Remover da biblioteca…
+              <small>Os arquivos ficam no PC</small>
+            </button>
+          </li>
         </ul>
       )}
 
-      {jogoEditado && (
+      {jogoEditado && !jogoDesinstalado && !jogoRemovido && (
         <EditDialog
           game={jogoEditado}
+          rodando={rodando.includes(jogoEditado.id)}
           onFechar={() => setEditando(null)}
-          onRemovido={() => {
+          onRemover={() => setRemovendo(jogoEditado.id)}
+          onDesinstalar={() => setDesinstalando(jogoEditado.id)}
+        />
+      )}
+      {jogoDesinstalado && (
+        <UninstallDialog
+          game={jogoDesinstalado}
+          onAviso={avisar}
+          onFechar={() => {
+            setDesinstalando(null);
             setEditando(null);
-            setAviso({ texto: `${jogoEditado.name} saiu do Covil. Os arquivos continuam no PC.` });
+          }}
+          onEditar={() => {
+            setDesinstalando(null);
+            setEditando(jogoDesinstalado.id);
+          }}
+        />
+      )}
+      {jogoRemovido && (
+        <RemoveDialog
+          game={jogoRemovido}
+          onFechar={() => setRemovendo(null)}
+          onRemovido={() => {
+            setRemovendo(null);
+            setEditando(null);
+            setAviso({ texto: `${jogoRemovido.name} saiu do Covil. Os arquivos continuam no PC.` });
+          }}
+          onDesinstalar={() => {
+            setRemovendo(null);
+            setDesinstalando(jogoRemovido.id);
           }}
         />
       )}

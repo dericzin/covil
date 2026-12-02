@@ -14,6 +14,9 @@ const api: LauncherApi = {
   scanFolder: (folder) => ipcRenderer.invoke("games:scan", folder),
   launch: (id) => ipcRenderer.invoke("games:launch", id),
   openFolder: (id) => ipcRenderer.invoke("games:open-folder", id),
+  findUninstaller: (exePath) => ipcRenderer.invoke("uninstall:find", exePath),
+  uninstallInfo: (id) => ipcRenderer.invoke("uninstall:info", id),
+  uninstall: (id, silent) => ipcRenderer.invoke("uninstall:run", id, silent),
   onLibraryChanged: (cb) => {
     const fn = (_e: unknown, games: Game[]) => cb(games);
     ipcRenderer.on("library-changed", fn);

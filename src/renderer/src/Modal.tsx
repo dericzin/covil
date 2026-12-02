@@ -5,9 +5,10 @@ interface Props {
   onFechar: () => void;
   children: ReactNode;
   largo?: boolean;
+  estreito?: boolean;
 }
 
-export function Modal({ titulo, onFechar, children, largo }: Props) {
+export function Modal({ titulo, onFechar, children, largo, estreito }: Props) {
   useEffect(() => {
     const tecla = (e: KeyboardEvent) => {
       if (e.key === "Escape") onFechar();
@@ -18,7 +19,7 @@ export function Modal({ titulo, onFechar, children, largo }: Props) {
 
   return (
     <div className="fundo-modal" onMouseDown={(e) => e.target === e.currentTarget && onFechar()}>
-      <div className={largo ? "modal largo" : "modal"} role="dialog" aria-modal="true" aria-label={titulo}>
+      <div className={largo ? "modal largo" : estreito ? "modal estreito" : "modal"} role="dialog" aria-modal="true" aria-label={titulo}>
         <header className="modal-topo">
           <h2>{titulo}</h2>
           <button className="fechar" aria-label="Fechar" onClick={onFechar}>

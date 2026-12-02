@@ -1,0 +1,238 @@
+import { useEffect, useState } from "react";
+import type { Game, UninstallInfo } from "../../shared/types.ts";
+import { formatarTempoDeJogo } from "../../shared/format.ts";
+import { Arco } from "./Icones.tsx";
+import { Modal } from "./Modal.tsx";
+
+const api = window.launcher;
+
+type Etapa =
+  | { tipo: "carregando" }
+  | { tipo: "confirmar"; info: UninstallInfo }
+  | { tipo: "rodando"; silencioso: boolean }
+  | { tipo: "sumiu"; sobrouPasta: boolean; pasta: string };
+
+interface Props {
+  game: Game;
+  onFechar: () => void;
+  onAviso: (texto: string, erro?: boolean) => void;
+  /** Abre a edição do jogo (para escolher o desinstalador à mão). */
+  onEditar: () => void;
+}
+
+/** Desinstalar: roda o desinstalador que veio com o jogo e, se ele sumiu, tira do Covil. */
+export function UninstallDialog({ game, onFechar, onAviso, onEditar }: Props) {
+  const [etapa, setEtapa] = useState<Etapa>({ tipo: "carregando" });
+  const [silencioso, setSilencioso] = useState(false);
+  const [tirarDoCovil, setTirarDoCovil] = useState(true);
+
+  useEffect(() => {
+    let vivo = true;
+    void api.uninstallInfo(game.id).then((info) => vivo && setEtapa({ tipo: "confirmar", info }));
+    return () => {
+      vivo = false;
+    };
+  }, [game.id]);
+
+  async function desinstalar(info: UninstallInfo) {
+    setEtapa({ tipo: "rodando", silencioso });
+    const r = await api.uninstall(game.id, silencioso);
+    if (r.status === "removido") {
+      setEtapa({ tipo: "sumiu", sobrouPasta: r.sobrouPasta, pasta: info.folder });
+    } else if (r.status === "continua") {
+      onAviso(
+        r.cancelouAdmin
+          ? `O Windows não deu permissão. ${game.name} continua no PC e no Covil.`
+          : `${game.name} continua no PC. Nada mudou no Covil.`,
+        r.cancelouAdmin,
+      );
+      onFechar();
+    } else {
+      onAviso(r.error, true);
+      onFechar();
+    }
+  }
+
+  async function concluir() {
+    if (etapa.tipo !== "sumiu") return;
+    if (tirarDoCovil) {
+      await api.removeGame(game.id);
+      onAviso(`${game.name} foi desinstalado e saiu do Covil.`);
+    } else {
+      onAviso(`${game.name} foi desinstalado. Ficou na lista do Covil.`);
+    }
+    onFechar();
+  }
+
+  // Enquanto o desinstalador roda, o diálogo fica (a pergunta do fim depende dele).
+  const fechar =
+    etapa.tipo === "sumiu" ? () => void concluir() : etapa.tipo === "rodando" ? () => undefined : onFechar;
+
+  function pararDeEsperar() {
+    onAviso(`O Covil parou de acompanhar. Se ${game.name} sumir do PC, remove da biblioteca pelo menu do jogo.`);
+    onFechar();
+  }
+
+  return (
+    <Modal titulo={etapa.tipo === "sumiu" ? "Desinstalado" : `Desinstalar ${game.name}`} onFechar={fechar} estreito>
+      <div className="desinstalar">
+        {etapa.tipo === "carregando" && (
+          <div className="desinstalar-esperando" role="status">
+            <Arco largura={48} respirando />
+            <span>Procurando o desinstalador…</span>
+          </div>
+        )}
+
+        {etapa.tipo === "confirmar" && !etapa.info.uninstaller && (
+          <>
+            <p>
+              Não achei o desinstalador de <strong>{game.name}</strong> na pasta do jogo
+              (algo como <code>unins000.exe</code> ou <code>Uninstall.exe</code>).
+            </p>
+            <p className="dica">
+              Se ele estiver em outro lugar, escolhe em Editar. Para só tirar o jogo da lista, use Remover da biblioteca.
+            </p>
+            <div className="rodape">
+              <span className="espaco" />
+              <button type="button" className="btn" onClick={onFechar}>
+                Fechar
+              </button>
+              <button type="button" className="btn primario" onClick={onEditar}>
+                Escolher em Editar
+              </button>
+            </div>
+          </>
+        )}
+
+        {etapa.tipo === "confirmar" && etapa.info.uninstaller && (
+          <>
+            <p>
+              O desinstalador do próprio jogo vai abrir e <strong>apagar os arquivos de {game.name}</strong> do PC.
+              Saves guardados na pasta do jogo podem ir junto.
+            </p>
+            <dl className="desinstalar-dados">
+              <dt>Pasta</dt>
+              <dd title={etapa.info.folder}>{etapa.info.folder}</dd>
+              <dt>Desinstalador</dt>
+              <dd title={etapa.info.uninstaller}>{etapa.info.uninstaller}</dd>
+            </dl>
+            {etapa.info.silentAvailable && (
+              <label className="caixa">
+                <input type="checkbox" checked={silencioso} onChange={(e) => setSilencioso(e.target.checked)} />
+                Modo silencioso: desinstala sem mostrar as janelas do desinstalador
+              </label>
+            )}
+            {etapa.info.running && (
+              <p className="desinstalar-alerta" role="alert">
+                {game.name} tá aberto. Fecha o jogo antes de desinstalar.
+              </p>
+            )}
+            <div className="rodape">
+              <span className="espaco" />
+              <button type="button" className="btn" onClick={onFechar} autoFocus>
+                Cancelar
+              </button>
+              <button
+                type="button"
+                className="btn perigo-cheio"
+                disabled={etapa.info.running}
+                onClick={() => void desinstalar(etapa.info)}
+              >
+                Desinstalar
+              </button>
+            </div>
+          </>
+        )}
+
+        {etapa.tipo === "rodando" && (
+          <>
+            <div className="desinstalar-esperando" role="status">
+              <Arco largura={48} respirando />
+              <span>
+                {etapa.silencioso
+                  ? `Desinstalando ${game.name}…`
+                  : "O desinstalador do jogo tá aberto. Termina por lá; o Covil confere quando ele fechar."}
+              </span>
+            </div>
+            <p className="dica">Se o Windows pedir permissão de administrador, é o desinstalador do jogo.</p>
+            <div className="rodape">
+              <span className="espaco" />
+              <button type="button" className="btn link" onClick={pararDeEsperar}>
+                Parar de esperar
+              </button>
+            </div>
+          </>
+        )}
+
+        {etapa.tipo === "sumiu" && (
+          <>
+            <p>
+              <strong>{game.name}</strong> saiu do PC.
+              {etapa.sobrouPasta && " Sobraram alguns arquivos na pasta do jogo (saves ou configurações)."}
+            </p>
+            {etapa.sobrouPasta && <p className="dica">{etapa.pasta}</p>}
+            <label className="caixa">
+              <input type="checkbox" checked={tirarDoCovil} onChange={(e) => setTirarDoCovil(e.target.checked)} />
+              Tirar da biblioteca do Covil
+            </label>
+            {tirarDoCovil && game.playSeconds > 0 && (
+              <p className="dica">
+                O tempo de jogo ({formatarTempoDeJogo(game.playSeconds)}) sai junto. Desmarca para manter o jogo na
+                lista com o tempo.
+              </p>
+            )}
+            <div className="rodape">
+              <span className="espaco" />
+              <button type="button" className="btn primario" onClick={() => void concluir()} autoFocus>
+                Pronto
+              </button>
+            </div>
+          </>
+        )}
+      </div>
+    </Modal>
+  );
+}
+
+interface PropsRemover {
+  game: Game;
+  onFechar: () => void;
+  onRemovido: () => void;
+  onDesinstalar: () => void;
+}
+
+/** Remover da biblioteca: só tira da lista do Covil, sem tocar nos arquivos. */
+export function RemoveDialog({ game, onFechar, onRemovido, onDesinstalar }: PropsRemover) {
+  async function remover() {
+    await api.removeGame(game.id);
+    onRemovido();
+  }
+  return (
+    <Modal titulo="Remover da biblioteca" onFechar={onFechar} estreito>
+      <div className="desinstalar">
+        <p>
+          <strong>{game.name}</strong> sai da lista do Covil, mas <strong>continua instalado no PC</strong>. Dá para
+          adicionar de novo quando quiser.
+        </p>
+        {game.playSeconds > 0 && (
+          <p className="dica">O tempo de jogo ({formatarTempoDeJogo(game.playSeconds)}) sai junto.</p>
+        )}
+        <p className="dica">
+          Quer apagar o jogo do PC?{" "}
+          <button type="button" className="btn link" onClick={onDesinstalar}>
+            Desinstalar
+          </button>
+        </p>
+        <div className="rodape">
+          <span className="espaco" />
+          <button type="button" className="btn" onClick={onFechar} autoFocus>
+            Cancelar
+          </button>
+          <button type="button" className="btn perigo" onClick={() => void remover()}>
+            Remover da biblioteca
+          </button>
+        </div>
+      </div>
+    </Modal>
+  );
+}

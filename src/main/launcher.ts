@@ -71,6 +71,31 @@ async function algoDaPastaRodando(pasta: string): Promise<boolean> {
   return caminhos.some((c) => c.toLowerCase().startsWith(pasta));
 }
 
+/** Tem algum processo aberto de dentro desta pasta (ou o jogo está sendo acompanhado)? */
+export async function jogoAberto(game: Game, pastaDoJogo: string): Promise<boolean> {
+  if (sessoes.has(game.id)) return true;
+  const pastas = [pastaVigiada(game), pastaDoJogo.toLowerCase().replace(/[\\/]+$/, "") + path.sep].filter(
+    (p): p is string => !!p,
+  );
+  const caminhos = await caminhosDosProcessos();
+  return caminhos.some((c) => pastas.some((p) => c.toLowerCase().startsWith(p)));
+}
+
+/** Nomes de todos os processos (aparecem até os de administrador, que escondem o caminho). */
+export function nomesDosProcessos(): Promise<string[]> {
+  return new Promise((resolve) => {
+    execFile(
+      "powershell.exe",
+      ["-NoProfile", "-NonInteractive", "-Command", "Get-CimInstance Win32_Process | ForEach-Object { $_.Name }"],
+      { windowsHide: true, maxBuffer: 8 * 1024 * 1024 },
+      (err, stdout) => {
+        if (err) return resolve([]);
+        resolve(stdout.split(/\r?\n/).map((s) => s.trim()).filter(Boolean));
+      },
+    );
+  });
+}
+
 function aspasPS(s: string): string {
   return `'${s.replace(/'/g, "''")}'`;
 }

@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import type { Game, GamePatch, NewGame } from "../shared/types.ts";
+import { acharDesinstalador } from "./uninstall-finder.ts";
 
 // Biblioteca em JSON na pasta de dados do app
 // (%APPDATA%\Covil\library.json). Capas em %APPDATA%\Covil\covers.
@@ -92,6 +93,7 @@ export function adicionar(novos: NewGame[]): Game[] {
       addedAt: new Date().toISOString(),
       lastPlayedAt: null,
       playSeconds: 0,
+      uninstallerPath: acharDesinstalador(n.exePath),
     };
     games.push(g);
     criados.push(g);
