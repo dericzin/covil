@@ -10,6 +10,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { desinstaladorRodando } from "../shared/uninstall-rules.ts";
+import { aspasPS } from "../shared/powershell.ts";
 
 const INTERVALO_MS = 1500;
 /** Quantas olhadas seguidas sem desinstalador rodando até concluir que ele fechou. */
@@ -65,9 +66,6 @@ export async function acompanharDesinstalacao(a: Acompanhamento): Promise<FimDaD
   return { status: "continua", cancelouAdmin };
 }
 
-function aspasPS(s: string): string {
-  return `'${s.replace(/'/g, "''")}'`;
-}
 
 /**
  * Abre o desinstalador pelo Start-Process (ShellExecute): se o .exe pede

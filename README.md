@@ -29,7 +29,7 @@ O Electron já traz o que o app precisa: abrir processos, extrair ícones de
   quais; todos vêm marcados). Roda em segundo plano, com a pasta atual, o total
   de pastas vistas e os jogos aparecendo enquanto procura; dá para cancelar.
   Pula Windows, ProgramData, Temp, lixeira, `node_modules`, `.git`,
-  `Program FilesCommon Files`, drivers e pastas de programas conhecidos; não
+  `Program Files\Common Files`, drivers e pastas de programas conhecidos; não
   entra em links/junctions e segue sem as pastas sem permissão. Cada pasta de
   jogo ganha uma nota de 0 a 100 (Unity, Unreal, `.pak`, `steam_api`, DLLs de
   DirectX, estar em `Jogos`/`Games`/`Repacks`/`steamapps`, tamanho, exe com o
@@ -50,12 +50,12 @@ O Electron já traz o que o app precisa: abrir processos, extrair ícones de
 - **Desinstalar** (menu do jogo, botão direito, ou Editar): roda o desinstalador
   que veio com o jogo. O Covil acha sozinho `unins000.exe` (Inno; o de número
   mais alto ganha), `uninst.exe`/`Uninstall*.exe` (NSIS e outros) na pasta do
-  jogo, nas pastas genéricas acima do `.exe` (`BinariesWin64`), na de mesmo
-  nome acima (`StrayStray`) e nas subpastas; nunca na raiz do disco nem em
+  jogo, nas pastas genéricas acima do `.exe` (`Binaries\Win64`), na de mesmo
+  nome acima (`Stray\Stray`) e nas subpastas; nunca na raiz do disco nem em
   pastas vizinhas. Dá para trocar em Editar. Pede confirmação com a pasta,
   recusa com o jogo aberto, abre pelo Windows (o UAC aparece se o desinstalador
   pedir) e tem modo silencioso opcional (`/VERYSILENT` no Inno, `/S` no NSIS).
-  Como o Inno se copia para `%TEMP%_iu*.tmp` e o `.exe` sai na hora, o Covil
+  Como o Inno se copia para `%TEMP%\_iu*.tmp` e o `.exe` sai na hora, o Covil
   segue a cópia e confere se o `.exe` do jogo sumiu; sumiu, pergunta se tira
   da biblioteca (marcado). Se o jogo ficou, avisa e não mexe em nada.
 - **Remover da biblioteca:** só tira da lista; os arquivos ficam no PC.

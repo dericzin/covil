@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type { Game } from "../shared/types.ts";
 import { separarArgumentos } from "../shared/scan-rules.ts";
+import { aspasPS } from "../shared/powershell.ts";
 
 // Abre o jogo e acompanha enquanto ele roda.
 //
@@ -94,10 +95,6 @@ export function nomesDosProcessos(): Promise<string[]> {
       },
     );
   });
-}
-
-function aspasPS(s: string): string {
-  return `'${s.replace(/'/g, "''")}'`;
 }
 
 /** Inicia o processo e devolve uma promessa com o código de saída. */
