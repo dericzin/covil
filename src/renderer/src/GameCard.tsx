@@ -1,5 +1,6 @@
 import type { Game } from "../../shared/types.ts";
 import { formatarTempoDeJogo, formatarUltimaVez } from "../../shared/format.ts";
+import { IconeAjustes, IconeEstrela, IconePlay } from "./Icones.tsx";
 
 export function urlDaMidia(arquivo: string): string {
   return `media://cover/${encodeURIComponent(arquivo)}`;
@@ -28,7 +29,7 @@ export function Capa({ game }: { game: Game }) {
   return (
     <div
       className="capa-padrao"
-      style={{ background: `linear-gradient(160deg, hsl(${h} 45% 32%), hsl(${(h + 40) % 360} 50% 14%))` }}
+      style={{ background: `linear-gradient(160deg, hsl(${h} 40% 30%), hsl(${(h + 40) % 360} 45% 12%))` }}
     >
       {game.icon ? (
         <img className="capa-icone" src={urlDaMidia(game.icon)} alt="" draggable={false} />
@@ -40,50 +41,106 @@ export function Capa({ game }: { game: Game }) {
   );
 }
 
-interface Props {
-  game: Game;
-  rodando: boolean;
+export function textoDeUso(game: Game, rodando: boolean): string {
+  const quando = rodando ? "Rodando agora" : formatarUltimaVez(game.lastPlayedAt);
+  return game.playSeconds > 0 ? `${quando} · ${formatarTempoDeJogo(game.playSeconds)}` : quando;
+}
+
+export interface AcoesDoJogo {
   onJogar: () => void;
   onEditar: () => void;
   onFavoritar: () => void;
-  onAbrirPasta: () => void;
+  onMenu: (x: number, y: number) => void;
 }
 
-export function GameCard({ game, rodando, onJogar, onEditar, onFavoritar, onAbrirPasta }: Props) {
+interface Props extends AcoesDoJogo {
+  game: Game;
+  rodando: boolean;
+}
+
+export function GameCard({ game, rodando, onJogar, onEditar, onFavoritar, onMenu }: Props) {
   return (
-    <article className={rodando ? "card rodando" : "card"} onDoubleClick={rodando ? undefined : onJogar}>
-      <div className="card-capa">
+    <article
+      className={rodando ? "card rodando" : "card"}
+      onContextMenu={(e) => {
+        e.preventDefault();
+        onMenu(e.clientX, e.clientY);
+      }}
+    >
+      <div className="card-capa" onDoubleClick={rodando ? undefined : onJogar} title={game.name}>
         <Capa game={game} />
-        {rodando && <span className="selo-rodando">● Rodando</span>}
-        <button
-          className={game.favorite ? "favorito ligado" : "favorito"}
-          title={game.favorite ? "Tirar dos favoritos" : "Favoritar"}
-          aria-label={game.favorite ? "Tirar dos favoritos" : "Favoritar"}
-          onClick={onFavoritar}
-        >
-          {game.favorite ? "★" : "☆"}
-        </button>
-        <div className="card-sobreposicao">
-          <button className="btn primario jogar" onClick={onJogar} disabled={rodando}>
-            {rodando ? "Rodando" : "▶ Jogar"}
+        <div className="card-selos">
+          {rodando && <span className="selo selo-rodando" title="Rodando" />}
+          <button
+            className={game.favorite ? "selo selo-favorito ligado" : "selo selo-favorito"}
+            title={game.favorite ? "Tirar dos favoritos" : "Favoritar"}
+            aria-label={game.favorite ? "Tirar dos favoritos" : "Favoritar"}
+            onClick={onFavoritar}
+          >
+            <IconeEstrela tamanho={14} cheia={game.favorite} />
           </button>
-          <div className="card-secundarias">
-            <button className="btn pequeno" onClick={onEditar}>
-              Editar
-            </button>
-            <button className="btn pequeno" onClick={onAbrirPasta}>
-              Abrir pasta
-            </button>
-          </div>
+        </div>
+        <div className="card-detalhe">
+          <strong>{game.name}</strong>
+          <span>{textoDeUso(game, rodando)}</span>
         </div>
       </div>
-      <div className="card-info">
-        <h3 title={game.name}>{game.name}</h3>
-        <p>
-          {rodando ? "Rodando agora" : formatarUltimaVez(game.lastPlayedAt)}
-          {game.playSeconds > 0 && <> · {formatarTempoDeJogo(game.playSeconds)}</>}
-        </p>
+      <div className="card-barra">
+        <button className="icone-botao" title="Editar" aria-label={`Editar ${game.name}`} onClick={onEditar}>
+          <IconeAjustes tamanho={20} />
+        </button>
+        <button
+          className={rodando ? "jogar-redondo rodando" : "jogar-redondo"}
+          title={rodando ? "Rodando" : "Jogar"}
+          aria-label={rodando ? `${game.name} está rodando` : `Jogar ${game.name}`}
+          onClick={onJogar}
+          disabled={rodando}
+        >
+          {rodando ? <span className="pulso" /> : <IconePlay tamanho={13} />}
+        </button>
       </div>
     </article>
+  );
+}
+
+/** Linha da visão em lista. */
+export function GameRow({ game, rodando, onJogar, onEditar, onFavoritar, onMenu }: Props) {
+  return (
+    <div
+      className={rodando ? "linha rodando" : "linha"}
+      onDoubleClick={rodando ? undefined : onJogar}
+      onContextMenu={(e) => {
+        e.preventDefault();
+        onMenu(e.clientX, e.clientY);
+      }}
+    >
+      <div className="linha-capa">
+        <Capa game={game} />
+      </div>
+      <div className="linha-nome">
+        <strong>{game.name}</strong>
+        <span>{textoDeUso(game, rodando)}</span>
+      </div>
+      <button
+        className={game.favorite ? "icone-botao favorito-ligado" : "icone-botao"}
+        title={game.favorite ? "Tirar dos favoritos" : "Favoritar"}
+        aria-label={game.favorite ? "Tirar dos favoritos" : "Favoritar"}
+        onClick={onFavoritar}
+      >
+        <IconeEstrela tamanho={18} cheia={game.favorite} />
+      </button>
+      <button className="icone-botao" title="Editar" aria-label={`Editar ${game.name}`} onClick={onEditar}>
+        <IconeAjustes tamanho={20} />
+      </button>
+      <button
+        className={rodando ? "jogar-redondo rodando" : "jogar-redondo"}
+        title={rodando ? "Rodando" : "Jogar"}
+        aria-label={rodando ? `${game.name} está rodando` : `Jogar ${game.name}`}
+        onClick={onJogar}
+        disabled={rodando}
+      >
+        {rodando ? <span className="pulso" /> : <IconePlay tamanho={13} />}
+      </button>
+    </div>
   );
 }

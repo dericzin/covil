@@ -1,14 +1,63 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Game } from "../../shared/types.ts";
 import { nomeSugeridoParaExe } from "../../shared/scan-rules.ts";
-import { GameCard } from "./GameCard.tsx";
+import { version } from "../../../package.json";
+import { GameCard, GameRow, type AcoesDoJogo } from "./GameCard.tsx";
 import { EditDialog } from "./EditDialog.tsx";
 import { ScanDialog } from "./ScanDialog.tsx";
+import { Menu } from "./Menu.tsx";
+import {
+  IconeAtualizar,
+  IconeBusca,
+  IconeControle,
+  IconeEstrela,
+  IconeGrade,
+  IconeLista,
+  IconeMais,
+  IconeOrdenar,
+  IconePasta,
+  IconeRaio,
+  IconeRelogio,
+  Logo,
+} from "./Icones.tsx";
 
-type Filtro = "todos" | "favoritos" | "recentes";
-type Ordem = "nome" | "recentes" | "tempo";
+type Filtro = "todos" | "favoritos" | "recentes" | "rodando";
+type Ordem = "nome" | "recentes" | "tempo" | "adicionados";
+type Visao = "grade" | "lista";
 
 const api = window.launcher;
+
+const TITULOS: Record<Filtro, string> = {
+  todos: "Todos os jogos",
+  favoritos: "Favoritos",
+  recentes: "Jogados recentemente",
+  rodando: "Jogando agora",
+};
+
+const ORDENS: { valor: Ordem; rotulo: string }[] = [
+  { valor: "nome", rotulo: "Nome (A–Z)" },
+  { valor: "recentes", rotulo: "Jogados por último" },
+  { valor: "tempo", rotulo: "Mais tempo de jogo" },
+  { valor: "adicionados", rotulo: "Adicionados por último" },
+];
+
+const LETRAS = [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ", "#"];
+
+/** Letra do índice A–Z: a inicial sem acento, ou "#" para número e símbolo. */
+function letraDe(nome: string): string {
+  const c = nome.normalize("NFD").replace(/[̀-ͯ]/g, "").trim().charAt(0).toUpperCase();
+  return c >= "A" && c <= "Z" ? c : "#";
+}
+
+function lerVisao(): Visao {
+  return localStorage.getItem("visao") === "lista" ? "lista" : "grade";
+}
+
+interface MenuDeContexto {
+  game: Game;
+  x: number;
+  y: number;
+}
 
 export function App() {
   const [games, setGames] = useState<Game[]>([]);
@@ -16,20 +65,29 @@ export function App() {
   const [busca, setBusca] = useState("");
   const [filtro, setFiltro] = useState<Filtro>("todos");
   const [ordem, setOrdem] = useState<Ordem>("nome");
+  const [visao, setVisao] = useState<Visao>(lerVisao);
   const [editando, setEditando] = useState<string | null>(null);
   const [escaneando, setEscaneando] = useState(false);
+  const [contexto, setContexto] = useState<MenuDeContexto | null>(null);
   const [aviso, setAviso] = useState<{ texto: string; erro?: boolean } | null>(null);
+  const conteudo = useRef<HTMLElement>(null);
 
-  useEffect(() => {
+  const recarregar = useCallback(() => {
     void api.listGames().then(setGames);
     void api.runningGames().then(setRodando);
+  }, []);
+
+  useEffect(() => {
+    recarregar();
     const a = api.onLibraryChanged(setGames);
     const b = api.onRunningChanged(setRodando);
     return () => {
       a();
       b();
     };
-  }, []);
+  }, [recarregar]);
+
+  useEffect(() => localStorage.setItem("visao", visao), [visao]);
 
   useEffect(() => {
     if (!aviso) return;
@@ -37,11 +95,36 @@ export function App() {
     return () => clearTimeout(t);
   }, [aviso]);
 
+  useEffect(() => {
+    if (!contexto) return;
+    const fechar = () => setContexto(null);
+    const tecla = (e: KeyboardEvent) => e.key === "Escape" && fechar();
+    window.addEventListener("click", fechar);
+    window.addEventListener("keydown", tecla);
+    window.addEventListener("blur", fechar);
+    return () => {
+      window.removeEventListener("click", fechar);
+      window.removeEventListener("keydown", tecla);
+      window.removeEventListener("blur", fechar);
+    };
+  }, [contexto]);
+
+  const contagem = useMemo(
+    () => ({
+      todos: games.length,
+      favoritos: games.filter((g) => g.favorite).length,
+      recentes: games.filter((g) => g.lastPlayedAt).length,
+      rodando: rodando.length,
+    }),
+    [games, rodando],
+  );
+
   const visiveis = useMemo(() => {
     const termo = busca.trim().toLowerCase();
     let lista = games.filter((g) => !termo || g.name.toLowerCase().includes(termo));
     if (filtro === "favoritos") lista = lista.filter((g) => g.favorite);
     if (filtro === "recentes") lista = lista.filter((g) => g.lastPlayedAt);
+    if (filtro === "rodando") lista = lista.filter((g) => rodando.includes(g.id));
     const porNome = (a: Game, b: Game) => a.name.localeCompare(b.name, "pt-BR");
     const ordemEfetiva: Ordem = filtro === "recentes" ? "recentes" : ordem;
     return [...lista].sort((a, b) => {
@@ -49,9 +132,18 @@ export function App() {
         return (b.lastPlayedAt ?? "").localeCompare(a.lastPlayedAt ?? "") || porNome(a, b);
       }
       if (ordemEfetiva === "tempo") return b.playSeconds - a.playSeconds || porNome(a, b);
+      if (ordemEfetiva === "adicionados") return b.addedAt.localeCompare(a.addedAt) || porNome(a, b);
       return porNome(a, b);
     });
-  }, [games, busca, filtro, ordem]);
+  }, [games, rodando, busca, filtro, ordem]);
+
+  const letrasComJogo = useMemo(() => new Set(visiveis.map((g) => letraDe(g.name))), [visiveis]);
+  const indiceAtivo = filtro !== "recentes" && ordem === "nome";
+
+  function irParaLetra(letra: string) {
+    const alvo = conteudo.current?.querySelector(`[data-letra="${letra}"]`);
+    alvo?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
 
   const adicionarManual = useCallback(async () => {
     const exe = await api.pickExe();
@@ -70,100 +162,213 @@ export function App() {
     else setAviso({ texto: r.error, erro: true });
   }, []);
 
+  function acoes(g: Game): AcoesDoJogo {
+    return {
+      onJogar: () => void jogar(g),
+      onEditar: () => setEditando(g.id),
+      onFavoritar: () => void api.updateGame(g.id, { favorite: !g.favorite }),
+      onMenu: (x, y) => setContexto({ game: g, x, y }),
+    };
+  }
+
   const jogoEditado = editando ? games.find((g) => g.id === editando) : undefined;
+  // Primeiro jogo de cada letra recebe a âncora do índice.
+  const vistas = new Set<string>();
+
+  const itensDoMenu: { filtro: Filtro; rotulo: string; icone: React.ReactNode }[] = [
+    { filtro: "todos", rotulo: "Biblioteca", icone: <IconeControle /> },
+    { filtro: "favoritos", rotulo: "Favoritos", icone: <IconeEstrela /> },
+    { filtro: "recentes", rotulo: "Recentes", icone: <IconeRelogio /> },
+    { filtro: "rodando", rotulo: "Jogando agora", icone: <IconeRaio /> },
+  ];
 
   return (
     <div className="app">
-      <header className="topo">
-        <h1>Biblioteca</h1>
-        <input
-          className="busca"
-          type="search"
-          placeholder="Buscar jogo…"
-          value={busca}
-          onChange={(e) => setBusca(e.target.value)}
-        />
-        <div className="acoes">
-          <button className="btn" onClick={() => setEscaneando(true)}>
-            Escanear pasta
-          </button>
-          <button className="btn primario" onClick={() => void adicionarManual()}>
-            + Adicionar jogo
-          </button>
+      <aside className="lateral">
+        <div className="marca">
+          <Logo />
+          <span>Biblioteca</span>
         </div>
-      </header>
-
-      <nav className="barra">
-        <div className="abas" role="tablist">
-          {(
-            [
-              ["todos", `Todos (${games.length})`],
-              ["favoritos", `Favoritos (${games.filter((g) => g.favorite).length})`],
-              ["recentes", "Recentes"],
-            ] as const
-          ).map(([valor, rotulo]) => (
+        <nav className="lateral-nav">
+          {itensDoMenu.map((item) => (
             <button
-              key={valor}
-              role="tab"
-              aria-selected={filtro === valor}
-              className={filtro === valor ? "aba ativa" : "aba"}
-              onClick={() => setFiltro(valor)}
+              key={item.filtro}
+              className={filtro === item.filtro ? "nav-item ativo" : "nav-item"}
+              aria-current={filtro === item.filtro ? "page" : undefined}
+              onClick={() => setFiltro(item.filtro)}
             >
-              {rotulo}
+              {item.icone}
+              <span>{item.rotulo}</span>
+              {contagem[item.filtro] > 0 && item.filtro !== "todos" && (
+                <em className={item.filtro === "rodando" ? "nav-contador verde" : "nav-contador"}>
+                  {contagem[item.filtro]}
+                </em>
+              )}
             </button>
           ))}
-        </div>
-        {rodando.length > 0 && (
-          <span className="rodando-agora">
-            ● Rodando: {rodando.map((id) => games.find((g) => g.id === id)?.name).join(", ")}
-          </span>
-        )}
-        {filtro !== "recentes" && (
-          <label className="ordem">
-            Ordenar por
-            <select value={ordem} onChange={(e) => setOrdem(e.target.value as Ordem)}>
-              <option value="nome">Nome</option>
-              <option value="recentes">Jogados por último</option>
-              <option value="tempo">Tempo de jogo</option>
-            </select>
-          </label>
-        )}
-      </nav>
+          <hr />
+          <button className="nav-item" onClick={() => void adicionarManual()}>
+            <IconeMais />
+            <span>Adicionar jogo</span>
+          </button>
+          <button className="nav-item" onClick={() => setEscaneando(true)}>
+            <IconePasta />
+            <span>Escanear pasta</span>
+          </button>
+        </nav>
+        <footer className="lateral-rodape">Versão {version}</footer>
+      </aside>
 
-      <main className="conteudo">
-        {games.length === 0 ? (
-          <div className="vazio">
-            <h2>Sua biblioteca está vazia</h2>
-            <p>Adicione um jogo apontando o executável, ou escaneie a pasta onde seus jogos estão.</p>
-            <div className="acoes">
-              <button className="btn" onClick={() => setEscaneando(true)}>
-                Escanear pasta
-              </button>
-              <button className="btn primario" onClick={() => void adicionarManual()}>
-                + Adicionar jogo
-              </button>
-            </div>
+      <div className="principal">
+        <header className="topo">
+          <label className="busca">
+            <IconeBusca />
+            <input
+              type="search"
+              placeholder="Buscar jogos"
+              value={busca}
+              onChange={(e) => setBusca(e.target.value)}
+            />
+          </label>
+          <Menu
+            rotulo="Mostrar"
+            valor={filtro}
+            ativo={filtro !== "todos"}
+            opcoes={(Object.keys(TITULOS) as Filtro[]).map((f) => ({ valor: f, rotulo: TITULOS[f] }))}
+            onEscolher={setFiltro}
+          />
+          <Menu rotulo="Ordenar" valor={ordem} ativo={ordem !== "nome"} opcoes={ORDENS} onEscolher={setOrdem} />
+        </header>
+
+        <div className="titulo">
+          <h1>{TITULOS[filtro]}</h1>
+          <span className="chip">{visiveis.length}</span>
+          <button className="pilula" onClick={() => void adicionarManual()}>
+            Adicionar jogo
+          </button>
+          <div className="titulo-ferramentas">
+            <button
+              className={visao === "lista" ? "icone-botao ligado" : "icone-botao"}
+              title="Lista"
+              aria-label="Ver em lista"
+              onClick={() => setVisao("lista")}
+            >
+              <IconeLista />
+            </button>
+            <button
+              className={visao === "grade" ? "icone-botao ligado" : "icone-botao"}
+              title="Grade"
+              aria-label="Ver em grade"
+              onClick={() => setVisao("grade")}
+            >
+              <IconeGrade />
+            </button>
+            <button
+              className="icone-botao"
+              title="Ordenar: alternar entre nome e jogados por último"
+              aria-label="Alternar ordenação"
+              onClick={() => setOrdem((o) => (o === "nome" ? "recentes" : "nome"))}
+            >
+              <IconeOrdenar />
+            </button>
+            <button className="icone-botao" title="Escanear pasta" aria-label="Escanear pasta" onClick={() => setEscaneando(true)}>
+              <IconePasta />
+            </button>
+            <button className="icone-botao" title="Atualizar" aria-label="Atualizar" onClick={recarregar}>
+              <IconeAtualizar />
+            </button>
           </div>
-        ) : visiveis.length === 0 ? (
-          <div className="vazio">
-            <p>Nenhum jogo encontrado{busca ? ` para “${busca}”` : ""}.</p>
-          </div>
-        ) : (
-          <div className="grade">
-            {visiveis.map((g) => (
-              <GameCard
-                key={g.id}
-                game={g}
-                rodando={rodando.includes(g.id)}
-                onJogar={() => void jogar(g)}
-                onEditar={() => setEditando(g.id)}
-                onFavoritar={() => void api.updateGame(g.id, { favorite: !g.favorite })}
-                onAbrirPasta={() => void api.openFolder(g.id)}
-              />
-            ))}
-          </div>
+        </div>
+
+        {games.length > 0 && (
+          <nav className="indice" aria-label="Índice alfabético">
+            {LETRAS.map((l) => {
+              const tem = indiceAtivo && letrasComJogo.has(l);
+              return (
+                <button key={l} disabled={!tem} onClick={() => irParaLetra(l)}>
+                  {l}
+                </button>
+              );
+            })}
+          </nav>
         )}
-      </main>
+
+        <main className="conteudo" ref={conteudo}>
+          {games.length === 0 ? (
+            <div className="vazio">
+              <Logo tamanho={64} />
+              <h2>Sua biblioteca está vazia</h2>
+              <p>Adicione um jogo apontando o executável, ou escaneie a pasta onde seus jogos estão.</p>
+              <div className="vazio-acoes">
+                <button className="btn" onClick={() => setEscaneando(true)}>
+                  Escanear pasta
+                </button>
+                <button className="pilula" onClick={() => void adicionarManual()}>
+                  Adicionar jogo
+                </button>
+              </div>
+            </div>
+          ) : visiveis.length === 0 ? (
+            <div className="vazio">
+              <p>
+                {busca
+                  ? `Nenhum jogo encontrado para “${busca}”.`
+                  : filtro === "rodando"
+                    ? "Nenhum jogo aberto agora."
+                    : filtro === "favoritos"
+                      ? "Nenhum favorito ainda. Clique na estrela de um jogo."
+                      : "Nenhum jogo aqui ainda."}
+              </p>
+            </div>
+          ) : (
+            <div className={visao === "grade" ? "grade" : "lista"}>
+              {visiveis.map((g) => {
+                const letra = letraDe(g.name);
+                const ancora = indiceAtivo && !vistas.has(letra) ? letra : undefined;
+                vistas.add(letra);
+                const Comp = visao === "grade" ? GameCard : GameRow;
+                return (
+                  <div key={g.id} data-letra={ancora} className="ancora">
+                    <Comp game={g} rodando={rodando.includes(g.id)} {...acoes(g)} />
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </main>
+      </div>
+
+      {contexto && (
+        <ul className="contexto" style={{ left: contexto.x, top: contexto.y }} role="menu">
+          <li>
+            <button
+              role="menuitem"
+              disabled={rodando.includes(contexto.game.id)}
+              onClick={() => void jogar(contexto.game)}
+            >
+              Jogar
+            </button>
+          </li>
+          <li>
+            <button role="menuitem" onClick={() => setEditando(contexto.game.id)}>
+              Editar
+            </button>
+          </li>
+          <li>
+            <button
+              role="menuitem"
+              onClick={() => void api.updateGame(contexto.game.id, { favorite: !contexto.game.favorite })}
+            >
+              {contexto.game.favorite ? "Tirar dos favoritos" : "Favoritar"}
+            </button>
+          </li>
+          <li>
+            <button role="menuitem" onClick={() => void api.openFolder(contexto.game.id)}>
+              Abrir pasta do jogo
+            </button>
+          </li>
+        </ul>
+      )}
 
       {jogoEditado && (
         <EditDialog

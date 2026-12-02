@@ -1,5 +1,7 @@
 # Biblioteca: launcher de jogos
 
+![Biblioteca](docs/captura-biblioteca.png)
+
 App desktop para Windows que organiza e abre os jogos já instalados no PC, no
 estilo da biblioteca da Steam, do Hydra e do Playnite. Não baixa jogos e não se
 liga a nenhum site: só aponta para executáveis que já estão no disco.
