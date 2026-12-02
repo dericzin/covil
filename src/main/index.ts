@@ -8,6 +8,8 @@ import { escanear } from "./scanner.ts";
 import { encerrarAcompanhamento, jogar, rodando } from "./launcher.ts";
 
 app.setName("Biblioteca");
+// Pasta de dados alternativa (testes): BIBLIOTECA_DADOS=C:\algum\lugar
+if (process.env.BIBLIOTECA_DADOS) app.setPath("userData", process.env.BIBLIOTECA_DADOS);
 
 // media://cover/<arquivo> serve as capas e ícones da pasta de dados.
 protocol.registerSchemesAsPrivileged([

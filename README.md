@@ -87,3 +87,11 @@ src/shared/     tipos e regras puras (scan-rules.ts, format.ts), testadas em tes
   resto da sessão não entra.
 - O ícone extraído do `.exe` é pequeno (32 px). Para uma capa bonita, escolha
   uma imagem em Editar.
+
+## Testar sem mexer na sua biblioteca
+
+A variável `BIBLIOTECA_DADOS` troca a pasta de dados (biblioteca e capas):
+
+```powershell
+$env:BIBLIOTECA_DADOS = "$env:TEMP\biblioteca-teste"; npm run dev
+```
