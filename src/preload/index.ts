@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from "electron";
-import type { FullScanEvent, Game, LauncherApi } from "../shared/types.ts";
+import type { FullScanEvent, Game, LauncherApi, UpdateState } from "../shared/types.ts";
 
 const api: LauncherApi = {
   listGames: () => ipcRenderer.invoke("games:list"),
@@ -39,6 +39,14 @@ const api: LauncherApi = {
     ipcRenderer.on("running-changed", fn);
     return () => ipcRenderer.removeListener("running-changed", fn);
   },
+  updateState: () => ipcRenderer.invoke("update:get"),
+  onUpdateState: (cb) => {
+    const fn = (_e: unknown, s: UpdateState) => cb(s);
+    ipcRenderer.on("update:state", fn);
+    return () => ipcRenderer.removeListener("update:state", fn);
+  },
+  downloadUpdate: () => ipcRenderer.invoke("update:download"),
+  installUpdate: () => ipcRenderer.invoke("update:install"),
 };
 
 contextBridge.exposeInMainWorld("launcher", api);

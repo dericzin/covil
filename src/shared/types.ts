@@ -88,6 +88,14 @@ export type FullScanEvent =
   | { type: "candidate"; candidate: FullScanCandidate }
   | { type: "done"; canceled: boolean; dirs: number; found: number; ms: number; error?: string };
 
+/** Atualização do próprio Covil (ver src/main/updater.ts). */
+export type UpdateState =
+  | { fase: "nada" }
+  | { fase: "disponivel"; versao: string }
+  | { fase: "baixando"; versao: string; pct: number }
+  | { fase: "pronta"; versao: string }
+  | { fase: "erro"; versao: string; mensagem: string };
+
 export interface LauncherApi {
   listGames(): Promise<Game[]>;
   runningGames(): Promise<string[]>;
@@ -116,4 +124,9 @@ export interface LauncherApi {
   rejectedCount(): Promise<number>;
   forgetRejected(): Promise<void>;
   onRunningChanged(cb: (ids: string[]) => void): () => void;
+  // Atualização do Covil
+  updateState(): Promise<UpdateState>;
+  onUpdateState(cb: (s: UpdateState) => void): () => void;
+  downloadUpdate(): Promise<void>;
+  installUpdate(): Promise<void>;
 }

@@ -8,6 +8,7 @@ import { RemoveDialog, UninstallDialog } from "./UninstallDialog.tsx";
 import { ScanDialog } from "./ScanDialog.tsx";
 import { FullScanPage } from "./FullScanPage.tsx";
 import { Menu } from "./Menu.tsx";
+import { UpdateNotice } from "./UpdateNotice.tsx";
 import {
   IconeAtualizar,
   IconeBusca,
@@ -250,6 +251,7 @@ export function App() {
             )}
           </button>
         </nav>
+        <UpdateNotice />
         <footer className="lateral-rodape">Versão {version}</footer>
       </aside>
 

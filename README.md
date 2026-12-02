@@ -103,9 +103,39 @@ npm run dev
 npm run dist
 ```
 
-Gera `release\Covil Setup <versão>.exe` (instalador NSIS, permite escolher
+Gera `release\Covil-Setup-<versão>.exe` (instalador NSIS, permite escolher
 a pasta). O app não é assinado, então o SmartScreen avisa na primeira
 execução: "Mais informações" → "Executar assim mesmo".
+
+## Lançar uma atualização
+
+O Covil instalado confere o [GitHub Releases](https://github.com/dericzin/covil/releases)
+ao abrir e a cada 4 horas. Achou versão nova, mostra "Versão X chegou!" com
+**Baixar** no pé da barra lateral; baixada, **Reiniciar e atualizar** fecha,
+instala sem perguntas e abre de novo. A biblioteca (`%APPDATA%\Covil`) não é
+tocada. Nada baixa sem clique. Atualização não passa pelo aviso do SmartScreen.
+
+Para lançar (com tudo commitado e o `gh` logado):
+
+```powershell
+npm run lancar                                # correção: 0.2.0 -> 0.2.1
+npm run lancar -- minor "O que mudou, curto"  # novidade: 0.2.0 -> 0.3.0
+```
+
+O script (`scripts/lancar.mjs`) roda os testes e o typecheck, sobe a versão
+(commit `Versão X` e tag `vX`), gera o instalador, faz `git push` e publica
+`Covil-Setup-X.exe`, o `.blockmap` e o `latest.yml` com `gh release create`.
+Sem notas, o GitHub monta a lista a partir dos commits.
+
+Não mude o `appId` nem o `publish` do `package.json`: quem já tem o Covil
+instalado deixa de achar as atualizações.
+
+**Testar sem publicar:** gere duas versões com `appId`/`productName` de teste
+(`--config.appId=... --config.productName=CovilTeste`, para não substituir o
+Covil instalado), sirva a pasta da mais nova por HTTP e abra a mais velha com
+`$env:COVIL_ATUALIZACAO_URL = "http://127.0.0.1:8765/"`. Com o Covil de verdade
+aberto, a cópia de teste atualiza mas não reabre (ela entrega a vez para a
+janela que já está aberta).
 
 ## Outros comandos
 

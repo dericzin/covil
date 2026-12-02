@@ -11,6 +11,7 @@ import { acharDesinstalador } from "./uninstall-finder.ts";
 import { abrirDesinstalador, acompanharDesinstalacao, comTrava, desinstalando } from "./uninstaller.ts";
 import { cancelarVarredura, iniciarVarredura, listarDiscos } from "./full-scan-main.ts";
 import { migrarPastaAntiga } from "./migracao.ts";
+import { baixarAtualizacao, estadoDaAtualizacao, iniciarAtualizador, instalarAtualizacao } from "./updater.ts";
 import icone from "../../build/icon.ico?asset";
 
 app.setName("Covil");
@@ -91,6 +92,10 @@ async function extrairIcone(id: string, exePath: string): Promise<void> {
 function registrarIpc(): void {
   ipcMain.handle("games:list", () => store.listar());
   ipcMain.handle("games:running", () => rodando());
+
+  ipcMain.handle("update:get", () => estadoDaAtualizacao());
+  ipcMain.handle("update:download", () => baixarAtualizacao());
+  ipcMain.handle("update:install", () => instalarAtualizacao());
 
   ipcMain.handle("dialog:exe", async () => {
     const r = await dialog.showOpenDialog(janela!, {
@@ -331,6 +336,7 @@ if (!app.requestSingleInstanceLock()) {
     registrarIpc();
     criarJanela();
     setTimeout(procurarDesinstaladoresQueFaltam, 1500);
+    iniciarAtualizador(() => janela);
     app.on("activate", () => {
       if (BrowserWindow.getAllWindows().length === 0) criarJanela();
     });

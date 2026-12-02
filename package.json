@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "node --test \"tests/*.test.mjs\"",
     "dist": "electron-vite build && electron-builder --win",
-    "icones": "node scripts/gerar-icones.mjs"
+    "icones": "node scripts/gerar-icones.mjs",
+    "lancar": "node scripts/lancar.mjs"
   },
   "author": "Thiago",
   "license": "UNLICENSED",
@@ -29,6 +30,7 @@
     "vite": "^8.4.1"
   },
   "dependencies": {
+    "electron-updater": "^6.8.11",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
@@ -44,6 +46,12 @@
     "files": [
       "out/**/*"
     ],
+    "publish": {
+      "provider": "github",
+      "owner": "dericzin",
+      "repo": "covil",
+      "releaseType": "release"
+    },
     "win": {
       "target": "nsis",
       "icon": "build/icon.ico"
@@ -54,7 +62,8 @@
       "installerIcon": "build/icon.ico",
       "uninstallerIcon": "build/icon.ico",
       "installerHeaderIcon": "build/icon.ico",
-      "shortcutName": "Covil"
+      "shortcutName": "Covil",
+      "artifactName": "Covil-Setup-${version}.${ext}"
     }
   }
 }

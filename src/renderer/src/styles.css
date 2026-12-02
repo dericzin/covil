@@ -157,6 +157,52 @@ button {
   color: var(--texto-2);
 }
 
+/* Aviso de versão nova, logo acima do rodapé */
+.atualizacao {
+  margin: auto 12px 0;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border: 1px solid var(--ciano);
+  border-radius: 10px;
+  background: var(--ciano-suave);
+  font-size: 13px;
+  color: var(--texto-2);
+}
+.atualizacao strong {
+  color: var(--texto);
+  font-weight: 600;
+}
+.atualizacao + .lateral-rodape {
+  margin-top: 0;
+}
+.atualizacao-botao {
+  padding: 7px 12px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--ciano);
+  color: #0b1216;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.atualizacao-botao:hover {
+  background: var(--ciano-claro);
+}
+.atualizacao-barra {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--painel-2);
+  overflow: hidden;
+}
+.atualizacao-barra span {
+  display: block;
+  height: 100%;
+  background: var(--ciano);
+  transition: width 0.3s;
+}
+
 /* ---------- Área principal ---------- */
 .principal {
   display: flex;
