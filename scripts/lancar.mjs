@@ -51,11 +51,14 @@ const { version } = JSON.parse(fs.readFileSync(path.join(raiz, "package.json"), 
 rodar("git", ["add", "package.json", "package-lock.json"]);
 rodar("git", ["commit", "-m", `Versão ${version}`]);
 rodar("git", ["tag", "-a", `v${version}`, "-m", `Covil ${version}`]);
-fs.rmSync(path.join(raiz, "release"), { recursive: true, force: true });
-rodar("npm", ["run", "dist"]);
+// Cada versão sai numa pasta própria (release/X.Y.Z): nada de apagar a
+// anterior, que o Explorer ou o antivírus podem estar segurando.
+const saida = `release/${version}`;
+rodar("npm", ["exec", "--", "electron-vite", "build"]);
+rodar("npm", ["exec", "--", "electron-builder", "--win", `--config.directories.output=${saida}`]);
 
-const instalador = `release/Covil-Setup-${version}.exe`;
-const arquivos = [instalador, `${instalador}.blockmap`, "release/latest.yml"];
+const instalador = `${saida}/Covil-Setup-${version}.exe`;
+const arquivos = [instalador, `${instalador}.blockmap`, `${saida}/latest.yml`];
 for (const a of arquivos) {
   if (!fs.existsSync(path.join(raiz, a))) {
     console.error(`\nFaltou ${a}. O build não gerou o que o atualizador precisa.`);

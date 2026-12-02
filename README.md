@@ -123,7 +123,7 @@ npm run lancar -- minor "O que mudou, curto"  # novidade: 0.2.0 -> 0.3.0
 ```
 
 O script (`scripts/lancar.mjs`) roda os testes e o typecheck, sobe a versão
-(commit `Versão X` e tag `vX`), gera o instalador, faz `git push` e publica
+(commit `Versão X` e tag `vX`), gera o instalador em `release\X`, faz `git push` e publica
 `Covil-Setup-X.exe`, o `.blockmap` e o `latest.yml` com `gh release create`.
 Sem notas, o GitHub monta a lista a partir dos commits.
 
