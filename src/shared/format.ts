@@ -37,3 +37,41 @@ export function formatarTamanho(bytes: number): string {
   const casas = v < 10 && i >= 2 ? 1 : 0;
   return `${v.toLocaleString("pt-BR", { maximumFractionDigits: casas, minimumFractionDigits: casas })} ${unidades[i]}`;
 }
+
+/** "C:\" → "C:"; pasta de teste ("C:\teste\D") → o último nome ("D"). */
+export function nomeDoDisco(root: string): string {
+  if (/^[a-z]:\\?$/i.test(root)) return root.slice(0, 2).toUpperCase();
+  return root.split(/[\\/]/).filter(Boolean).pop() ?? root;
+}
+
+/** Disco de uma pasta encontrada, entre as raízes varridas. */
+export function discoDaPasta(pasta: string, raizes: string[]): string {
+  const p = pasta.toLowerCase();
+  const raiz = raizes
+    .filter((r) => p.startsWith(r.toLowerCase().replace(/[\\/]+$/, "")))
+    .sort((a, b) => b.length - a.length)[0];
+  if (raiz) return nomeDoDisco(raiz);
+  return /^[a-z]:/i.test(pasta) ? pasta.slice(0, 2).toUpperCase() : pasta;
+}
+
+function jogos(n: number): string {
+  return n === 1 ? "1 jogo" : `${n} jogos`;
+}
+
+/**
+ * Resumo da varredura no tom do Covil:
+ * "Achamos 12 jogos no disco D:" · "Achamos 12 jogos: 8 no D: e 4 no E:".
+ */
+export function resumoDosAchados(pastas: string[], raizes: string[]): string {
+  if (!pastas.length) return "Nenhum jogo novo por aqui.";
+  const porDisco = new Map<string, number>();
+  for (const p of pastas) {
+    const d = discoDaPasta(p, raizes);
+    porDisco.set(d, (porDisco.get(d) ?? 0) + 1);
+  }
+  const discos = [...porDisco].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  if (discos.length === 1) return `Achamos ${jogos(pastas.length)} no disco ${discos[0]![0]}`;
+  const partes = discos.map(([d, n]) => `${n} no ${d}`);
+  const ultima = partes.pop();
+  return `Achamos ${jogos(pastas.length)}: ${partes.join(", ")} e ${ultima}`;
+}

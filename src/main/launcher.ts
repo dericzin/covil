@@ -112,13 +112,13 @@ function iniciarProcesso(game: Game): Promise<{ saida: Promise<number | null> }>
 }
 
 function mensagemDeErro(err: NodeJS.ErrnoException, game: Game): string {
-  if (err.code === "ENOENT") return "O executável não foi encontrado. Confira o caminho em Editar.";
+  if (err.code === "ENOENT") return "Não achei o executável. Confere o caminho em Editar.";
   if (err.code === "EACCES" || err.errno === -4048 || /740|elevation/i.test(err.message)) {
     return game.runAsAdmin
-      ? "O Windows recusou abrir o jogo."
-      : "Este jogo precisa ser aberto como administrador. Ligue a opção em Editar.";
+      ? "O Windows não deixou abrir o jogo."
+      : "Esse jogo pede administrador. Liga a opção em Editar.";
   }
-  return `Não foi possível abrir o jogo (${err.code ?? err.message}).`;
+  return `Não deu pra abrir o jogo (${err.code ?? err.message}).`;
 }
 
 export async function jogar(
@@ -126,13 +126,13 @@ export async function jogar(
   aoMudar: () => void,
   aoTerminar: FimDeSessao,
 ): Promise<{ ok: true } | { ok: false; error: string }> {
-  if (sessoes.has(game.id)) return { ok: false, error: "Este jogo já está aberto." };
+  if (sessoes.has(game.id)) return { ok: false, error: "Esse jogo já tá aberto." };
   if (!fs.existsSync(game.exePath)) {
-    return { ok: false, error: "O executável não foi encontrado. Confira o caminho em Editar." };
+    return { ok: false, error: "Não achei o executável. Confere o caminho em Editar." };
   }
   const cwd = game.workingDir || path.dirname(game.exePath);
   if (!fs.existsSync(cwd)) {
-    return { ok: false, error: "A pasta de trabalho não existe. Confira em Editar." };
+    return { ok: false, error: "A pasta de trabalho sumiu. Confere em Editar." };
   }
 
   let saida: Promise<number | null>;

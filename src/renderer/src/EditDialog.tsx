@@ -140,7 +140,7 @@ export function EditDialog({ game, onFechar, onRemovido }: Props) {
 
           <div className="rodape">
             <button type="button" className="btn perigo" onClick={() => void remover()}>
-              {confirmandoRemocao ? "Confirmar: tirar da biblioteca" : "Remover"}
+              {confirmandoRemocao ? "Confirmar: tirar do Covil" : "Remover"}
             </button>
             <span className="espaco" />
             <button type="button" className="btn" onClick={onFechar}>
@@ -151,7 +151,7 @@ export function EditDialog({ game, onFechar, onRemovido }: Props) {
             </button>
           </div>
           {confirmandoRemocao && (
-            <p className="dica">Só tira da biblioteca. Os arquivos do jogo continuam no PC.</p>
+            <p className="dica">Só sai do Covil. Os arquivos do jogo ficam no PC.</p>
           )}
         </div>
       </form>

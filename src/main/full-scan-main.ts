@@ -8,12 +8,13 @@ import type { DriveInfo, FullScanEvent } from "../shared/types.ts";
 import criarWorker from "./full-scan-worker.ts?nodeWorker";
 
 /**
- * Discos fixos (DriveType=3). Para testes, BIBLIOTECA_VARRER="C:\falso\D;C:\falso\E"
+ * Discos fixos (DriveType=3). Para testes, COVIL_VARRER="C:\falso\D;C:\falso\E"
  * troca os discos por pastas.
  */
 export async function listarDiscos(): Promise<DriveInfo[]> {
   const sistema = (process.env.SystemDrive ?? "C:").toUpperCase();
-  const teste = process.env.BIBLIOTECA_VARRER;
+  // BIBLIOTECA_VARRER: nome antigo, ainda aceito.
+  const teste = process.env.COVIL_VARRER || process.env.BIBLIOTECA_VARRER;
   if (teste) {
     return teste
       .split(";")

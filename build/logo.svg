@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <!-- Covil: arco de caverna com um "play" na entrada -->
+  <rect width="256" height="256" rx="64" fill="#12161c"/>
+  <path d="M40 212V132a88 88 0 0 1 176 0v80z" fill="#2fd2e6"/>
+  <path d="M86 220v-82a42 42 0 0 1 84 0v82z" fill="#12161c"/>
+  <path d="M114 150.5v41a4 4 0 0 0 6.1 3.4l31.4-20.5a4 4 0 0 0 0-6.8l-31.4-20.5a4 4 0 0 0-6.1 3.4z" fill="#2fd2e6"/>
+</svg>

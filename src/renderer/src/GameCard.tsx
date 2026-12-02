@@ -41,6 +41,11 @@ export function Capa({ game }: { game: Game }) {
   );
 }
 
+/** Novidade: entrou no Covil há menos de 3 dias e ainda não foi jogado. */
+export function ehNovo(game: Game, agora: number = Date.now()): boolean {
+  return !game.lastPlayedAt && agora - new Date(game.addedAt).getTime() < 3 * 86400000;
+}
+
 export function textoDeUso(game: Game, rodando: boolean): string {
   const quando = rodando ? "Rodando agora" : formatarUltimaVez(game.lastPlayedAt);
   return game.playSeconds > 0 ? `${quando} · ${formatarTempoDeJogo(game.playSeconds)}` : quando;
@@ -69,6 +74,11 @@ export function GameCard({ game, rodando, onJogar, onEditar, onFavoritar, onMenu
     >
       <div className="card-capa" onDoubleClick={rodando ? undefined : onJogar} title={game.name}>
         <Capa game={game} />
+        {ehNovo(game) && !rodando && (
+          <span className="selo selo-novo" title="Chegou agora no Covil">
+            Novo
+          </span>
+        )}
         <div className="card-selos">
           {rodando && <span className="selo selo-rodando" title="Rodando" />}
           <button

@@ -60,23 +60,23 @@ export function ScanDialog({ onFechar, onAdicionados }: Props) {
       <div className="escanear">
         <div className="escanear-topo">
           <p>
-            Escolha a pasta onde ficam seus jogos (ex.: <code>D:\Jogos</code>). Cada subpasta vira um jogo;
-            instaladores, desinstaladores e redistribuíveis são ignorados.
+            Escolhe a pasta dos seus jogos (ex.: <code>D:\Jogos</code>). Cada subpasta vira um jogo; instaladores e
+            redistribuíveis ficam de fora.
           </p>
           <button className="btn" onClick={() => void escolherPasta()} disabled={carregando}>
             {resultado ? "Escolher outra pasta" : "Escolher pasta"}
           </button>
         </div>
 
-        {carregando && <p className="dica">Procurando executáveis…</p>}
+        {carregando && <p className="dica">Procurando .exe…</p>}
 
         {resultado && !carregando && (
           <>
             <p className="dica">
               {resultado.root} ·{" "}
               {linhas.length === 0
-                ? "nenhum jogo novo encontrado (os que já estão na biblioteca não aparecem)."
-                : `${linhas.length} jogo(s) novo(s) encontrado(s). Confira o nome e o executável.`}
+                ? "nenhum jogo novo. O que já tá no Covil não aparece."
+                : `achamos ${linhas.length === 1 ? "1 jogo" : `${linhas.length} jogos`}. Confere nome e executável.`}
             </p>
             {linhas.length > 0 && (
               <div className="lista-escaneada">

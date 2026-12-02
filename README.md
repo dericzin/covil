@@ -1,8 +1,10 @@
-# Biblioteca: launcher de jogos
+# Covil
 
-![Biblioteca](docs/captura-biblioteca.png)
+<img src="build/logo.svg" width="72" alt="Logo do Covil: arco de caverna com um play na entrada">
 
-App desktop para Windows que organiza e abre os jogos já instalados no PC, no
+![Covil](docs/captura-biblioteca.png)
+
+O Covil é o esconderijo dos seus jogos: um app desktop para Windows que organiza e abre os jogos já instalados no PC, no
 estilo da biblioteca da Steam, do Hydra e do Playnite. Não baixa jogos e não se
 liga a nenhum site: só aponta para executáveis que já estão no disco.
 
@@ -47,9 +49,26 @@ O Electron já traz o que o app precisa: abrir processos, extrair ícones de
   executável, pasta de trabalho, argumentos, administrador, remover (só da
   biblioteca, os arquivos do jogo ficam).
 
-Os dados ficam em `%APPDATA%\Biblioteca\`: `library.json` com a biblioteca, `recusados.json` com as pastas recusadas na
-varredura e
-`covers\` com as capas e os ícones.
+Os dados ficam em `%APPDATA%\Covil\`: `library.json` com a biblioteca, `recusados.json` com as pastas
+escondidas na varredura e `covers\` com as capas e os ícones.
+
+> O app se chamava **Biblioteca** e guardava tudo em `%APPDATA%\Biblioteca\`. Na primeira abertura como Covil,
+> a biblioteca, as pastas escondidas e as capas são copiadas para `%APPDATA%\Covil\` (só se a pasta nova ainda
+> não tiver biblioteca). A pasta antiga fica intacta como backup, com um `LEIA-ME - mudou para Covil.txt`.
+
+## Identidade visual
+
+- **Logo:** arco de caverna ciano com um "play" na entrada, num quadrado escuro de cantos arredondados
+  (`build/logo.svg`). Até 24 px usa `build/logo-pequeno.svg`, simplificado para ficar legível em 16 px.
+  `npm run icones` gera `build/icon.ico` (16 a 256 px, janela, atalho e instalador), `build/icon.png` e
+  `build/icons/*.png`.
+- **Cores** (variáveis em `src/renderer/src/styles.css`): fundo `#12161c`, painéis `#1b2027`, ciano `#2fd2e6`
+  para marca e destaques, verde `#20c070` só no botão Jogar, âmbar `#f5b041` para favoritos e jogos novos.
+- **Fontes:** Sora nos títulos e no logotipo, Inter na interface. Vêm de `@fontsource-variable` e entram no
+  build, sem CDN.
+- **Arco:** o selo das capas ("Novo", favorito, rodando), a tela de carregamento e os estados vazios repetem a
+  forma do arco.
+- **Tom:** informal e curto ("Achamos 12 jogos no disco D:", "Bora jogar!").
 
 ## Rodar em desenvolvimento
 
@@ -73,14 +92,15 @@ npm run dev
 npm run dist
 ```
 
-Gera `release\Biblioteca Setup <versão>.exe` (instalador NSIS, permite escolher
+Gera `release\Covil Setup <versão>.exe` (instalador NSIS, permite escolher
 a pasta). O app não é assinado, então o SmartScreen avisa na primeira
 execução: "Mais informações" → "Executar assim mesmo".
 
 ## Outros comandos
 
 ```powershell
-npm test           # testes do escaneamento (regras, nota, varredura em pastas falsas) e dos textos
+npm test           # testes do escaneamento, dos textos e da migração de %APPDATA%\Biblioteca
+npm run icones     # gera .ico e PNGs a partir de build/logo.svg
 npm run typecheck  # TypeScript
 npm run build      # só compila (out/)
 npm start          # abre a versão compilada
@@ -102,22 +122,24 @@ src/shared/     tipos e regras puras (scan-rules.ts, full-scan-rules.ts, format.
 - Jogo aberto como administrador: o Windows esconde o caminho do processo
   para apps comuns, então o tempo conta até o processo aberto fechar. Se ele for
   só um launcher, a contagem para quando o launcher fechar.
-- Fechar o Biblioteca com um jogo aberto conta o tempo até aquele momento; o
+- Fechar o Covil com um jogo aberto conta o tempo até aquele momento; o
   resto da sessão não entra.
 - O ícone extraído do `.exe` é pequeno (32 px). Para uma capa bonita, escolha
   uma imagem em Editar.
 
 ## Testar sem mexer na sua biblioteca
 
-A variável `BIBLIOTECA_DADOS` troca a pasta de dados (biblioteca e capas):
+A variável `COVIL_DADOS` troca a pasta de dados (biblioteca e capas) e pula a migração:
 
 ```powershell
-$env:BIBLIOTECA_DADOS = "$env:TEMP\biblioteca-teste"; npm run dev
+$env:COVIL_DADOS = "$env:TEMP\covil-teste"; npm run dev
 ```
 
-E `BIBLIOTECA_VARRER` troca os discos de "Escanear o PC" por pastas (separadas
+E `COVIL_VARRER` troca os discos de "Escanear o PC" por pastas (separadas
 por `;`), para testar a varredura sem percorrer os discos de verdade:
 
 ```powershell
-$env:BIBLIOTECA_VARRER = "C:\teste\D;C:\teste\E"; npm run dev
+$env:COVIL_VARRER = "C:\teste\D;C:\teste\E"; npm run dev
 ```
+
+Os nomes antigos (`BIBLIOTECA_DADOS`, `BIBLIOTECA_VARRER`) continuam valendo.

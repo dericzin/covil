@@ -7,10 +7,24 @@ import * as store from "./store.ts";
 import { escanear } from "./scanner.ts";
 import { encerrarAcompanhamento, jogar, rodando } from "./launcher.ts";
 import { cancelarVarredura, iniciarVarredura, listarDiscos } from "./full-scan-main.ts";
+import { migrarPastaAntiga } from "./migracao.ts";
+import icone from "../../build/icon.ico?asset";
 
-app.setName("Biblioteca");
-// Pasta de dados alternativa (testes): BIBLIOTECA_DADOS=C:\algum\lugar
-if (process.env.BIBLIOTECA_DADOS) app.setPath("userData", process.env.BIBLIOTECA_DADOS);
+app.setName("Covil");
+app.setAppUserModelId("local.thiago.covil");
+// Pasta de dados alternativa (testes): COVIL_DADOS=C:\algum\lugar (BIBLIOTECA_DADOS ainda vale).
+const dadosDeTeste = process.env.COVIL_DADOS || process.env.BIBLIOTECA_DADOS;
+if (dadosDeTeste) {
+  app.setPath("userData", dadosDeTeste);
+} else {
+  // Antes era %APPDATA%\Biblioteca: traz a biblioteca para %APPDATA%\Covil na primeira abertura.
+  try {
+    const r = migrarPastaAntiga(path.join(app.getPath("appData"), "Biblioteca"), app.getPath("userData"));
+    if (r === "migrado") console.log("Biblioteca antiga copiada para", app.getPath("userData"));
+  } catch (e) {
+    console.error("Não deu pra copiar a biblioteca antiga:", e);
+  }
+}
 
 // media://cover/<arquivo> serve as capas e ícones da pasta de dados.
 protocol.registerSchemesAsPrivileged([
@@ -25,9 +39,10 @@ function criarJanela(): void {
     height: 800,
     minWidth: 760,
     minHeight: 520,
-    backgroundColor: "#0f1115",
+    backgroundColor: "#12161c",
     autoHideMenuBar: true,
-    title: "Biblioteca",
+    title: "Covil",
+    icon: icone,
     webPreferences: {
       preload: path.join(__dirname, "../preload/index.js"),
       contextIsolation: true,

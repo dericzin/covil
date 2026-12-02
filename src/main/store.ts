@@ -5,7 +5,8 @@ import path from "node:path";
 import type { Game, GamePatch, NewGame } from "../shared/types.ts";
 
 // Biblioteca em JSON na pasta de dados do app
-// (%APPDATA%\Biblioteca\library.json). Capas em %APPDATA%\Biblioteca\covers.
+// (%APPDATA%\Covil\library.json). Capas em %APPDATA%\Covil\covers.
+// Quem vinha do nome antigo (%APPDATA%\Biblioteca) é migrado em migracao.ts.
 
 interface Arquivo {
   version: 1;
@@ -140,7 +141,7 @@ export function marcarInicio(id: string, inicio: Date): void {
 
 // ---------- Recusados na varredura do computador ----------
 // Pastas que o usuário disse que não são jogos: não são sugeridas de novo.
-// Ficam em %APPDATA%\Biblioteca\recusados.json.
+// Ficam em %APPDATA%\Covil\recusados.json.
 
 let recusados: string[] | null = null;
 

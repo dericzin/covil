@@ -115,19 +115,47 @@ export const IconeParar = ({ tamanho = 12 }: P) => (
   </svg>
 );
 
-/** Logo do app: hexágono com um "play" dentro. */
-export const Logo = ({ tamanho = 44 }: P) => (
-  <svg width={tamanho} height={tamanho} viewBox="0 0 48 48" aria-hidden="true">
-    <defs>
-      <linearGradient id="logo-g" x1="0" y1="0" x2="1" y2="1">
-        <stop offset="0" stopColor="#5fe6f5" />
-        <stop offset="1" stopColor="#1a8fb0" />
-      </linearGradient>
-    </defs>
-    <path d="M24 3 42 13.5v21L24 45 6 34.5v-21z" fill="url(#logo-g)" />
-    <path d="M24 9.5 36.5 16.8v14.4L24 38.5 11.5 31.2V16.8z" fill="#12161c" />
-    <path d="M20 17.5v13l11-6.5z" fill="#2fd2e6" />
-  </svg>
+/**
+ * Logo do Covil: arco de caverna com um "play" na entrada.
+ * Mesmo desenho de build/logo.svg; até 24 px usa a versão simplificada (build/logo-pequeno.svg).
+ */
+export const Logo = ({ tamanho = 44 }: P) =>
+  tamanho <= 24 ? (
+    <svg width={tamanho} height={tamanho} viewBox="0 0 16 16" aria-hidden="true">
+      <rect width="16" height="16" rx="3.5" fill="#12161c" />
+      <path d="M1.5 15V8a6.5 6.5 0 0 1 13 0v7z" fill="#2fd2e6" />
+      <path d="M4.5 16V9a3.5 3.5 0 0 1 7 0v7z" fill="#12161c" />
+      <path d="M6 9v6l4.5-3z" fill="#2fd2e6" />
+    </svg>
+  ) : (
+    <svg width={tamanho} height={tamanho} viewBox="0 0 256 256" aria-hidden="true">
+      <rect width="256" height="256" rx="64" fill="#12161c" />
+      <path d="M40 212V132a88 88 0 0 1 176 0v80z" fill="#2fd2e6" />
+      <path d="M86 220v-82a42 42 0 0 1 84 0v82z" fill="#12161c" />
+      <path
+        d="M114 150.5v41a4 4 0 0 0 6.1 3.4l31.4-20.5a4 4 0 0 0 0-6.8l-31.4-20.5a4 4 0 0 0-6.1 3.4z"
+        fill="#2fd2e6"
+      />
+    </svg>
+  );
+
+/** O arco do logo em CSS, para a tela de carregamento e os estados vazios. */
+export const Arco = ({
+  largura = 96,
+  apagado,
+  respirando,
+}: {
+  largura?: number;
+  apagado?: boolean;
+  respirando?: boolean;
+}) => (
+  <div
+    className={["arco", apagado && "apagado", respirando && "respirando"].filter(Boolean).join(" ")}
+    style={{ "--arco-largura": `${largura}px` } as React.CSSProperties}
+    aria-hidden="true"
+  >
+    <IconePlay tamanho={Math.round(largura * 0.24)} />
+  </div>
 );
 export const IconeDisco = (p: P) => (
   <Svg {...p}>

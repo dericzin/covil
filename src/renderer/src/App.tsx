@@ -20,6 +20,7 @@ import {
   IconePasta,
   IconeRaio,
   IconeRelogio,
+  Arco,
   Logo,
 } from "./Icones.tsx";
 
@@ -63,6 +64,7 @@ interface MenuDeContexto {
 
 export function App() {
   const [games, setGames] = useState<Game[]>([]);
+  const [carregou, setCarregou] = useState(false);
   const [rodando, setRodando] = useState<string[]>([]);
   const [busca, setBusca] = useState("");
   const [filtro, setFiltro] = useState<Filtro>("todos");
@@ -78,7 +80,10 @@ export function App() {
   const conteudo = useRef<HTMLElement>(null);
 
   const recarregar = useCallback(() => {
-    void api.listGames().then(setGames);
+    void api.listGames().then((g) => {
+      setGames(g);
+      setCarregou(true);
+    });
     void api.runningGames().then(setRodando);
   }, []);
 
@@ -155,7 +160,7 @@ export function App() {
     if (!exe) return;
     const criados = await api.addGames([{ name: nomeSugeridoParaExe(exe), exePath: exe }]);
     if (!criados.length) {
-      setAviso({ texto: "Esse executável já está na biblioteca.", erro: true });
+      setAviso({ texto: "Esse jogo já tá no Covil.", erro: true });
       return;
     }
     setEditando(criados[0]!.id);
@@ -163,7 +168,7 @@ export function App() {
 
   const jogar = useCallback(async (g: Game) => {
     const r = await api.launch(g.id);
-    if (r.ok) setAviso({ texto: `Abrindo ${g.name}…` });
+    if (r.ok) setAviso({ texto: `Bora jogar! Abrindo ${g.name}…` });
     else setAviso({ texto: r.error, erro: true });
   }, []);
 
@@ -191,8 +196,8 @@ export function App() {
     <div className="app">
       <aside className="lateral">
         <div className="marca">
-          <Logo />
-          <span>Biblioteca</span>
+          <Logo tamanho={48} />
+          <span>Covil</span>
         </div>
         <nav className="lateral-nav">
           {itensDoMenu.map((item) => (
@@ -208,7 +213,7 @@ export function App() {
               {item.icone}
               <span>{item.rotulo}</span>
               {contagem[item.filtro] > 0 && item.filtro !== "todos" && (
-                <em className={item.filtro === "rodando" ? "nav-contador verde" : "nav-contador"}>
+                <em className={item.filtro === "rodando" ? "nav-contador ciano-forte" : "nav-contador"}>
                   {contagem[item.filtro]}
                 </em>
               )}
@@ -249,7 +254,7 @@ export function App() {
             <IconeBusca />
             <input
               type="search"
-              placeholder="Buscar jogos"
+              placeholder="Buscar no Covil"
               value={busca}
               onChange={(e) => setBusca(e.target.value)}
             />
@@ -318,11 +323,16 @@ export function App() {
         )}
 
         <main className="conteudo" ref={conteudo}>
-          {games.length === 0 ? (
+          {!carregou ? (
+            <div className="carregando" role="status">
+              <Arco largura={72} respirando />
+              <span>Abrindo o Covil…</span>
+            </div>
+          ) : games.length === 0 ? (
             <div className="vazio">
-              <Logo tamanho={64} />
-              <h2>Sua biblioteca está vazia</h2>
-              <p>Adicione um jogo apontando o executável, escaneie a pasta onde seus jogos estão ou procure em todos os discos.</p>
+              <Arco largura={96} />
+              <h2>Seu Covil tá vazio</h2>
+              <p>Bora encher: escaneia o PC, aponta uma pasta de jogos ou adiciona um .exe na mão.</p>
               <div className="vazio-acoes">
                 <button className="btn" onClick={() => setTela("varredura")}>
                   Escanear o PC
@@ -336,15 +346,18 @@ export function App() {
               </div>
             </div>
           ) : visiveis.length === 0 ? (
-            <div className="vazio">
+            <div className="vazio vazio-pequeno">
+              <Arco largura={56} apagado />
               <p>
                 {busca
-                  ? `Nenhum jogo encontrado para “${busca}”.`
+                  ? `Nada de “${busca}” por aqui.`
                   : filtro === "rodando"
-                    ? "Nenhum jogo aberto agora."
+                    ? "Nenhum jogo aberto. Bora jogar?"
                     : filtro === "favoritos"
-                      ? "Nenhum favorito ainda. Clique na estrela de um jogo."
-                      : "Nenhum jogo aqui ainda."}
+                      ? "Sem favoritos ainda. Clica na estrela de um jogo."
+                      : filtro === "recentes"
+                        ? "Nada jogado ainda. Escolhe um e bora."
+                        : "Nada por aqui ainda."}
               </p>
             </div>
           ) : (
@@ -405,7 +418,7 @@ export function App() {
           onFechar={() => setEditando(null)}
           onRemovido={() => {
             setEditando(null);
-            setAviso({ texto: `${jogoEditado.name} saiu da biblioteca (os arquivos do jogo continuam no PC).` });
+            setAviso({ texto: `${jogoEditado.name} saiu do Covil. Os arquivos continuam no PC.` });
           }}
         />
       )}
@@ -414,7 +427,7 @@ export function App() {
           onFechar={() => setEscaneando(false)}
           onAdicionados={(n) => {
             setEscaneando(false);
-            setAviso({ texto: n === 1 ? "1 jogo adicionado." : `${n} jogos adicionados.` });
+            setAviso({ texto: n === 1 ? "1 jogo novo no Covil." : `${n} jogos novos no Covil.` });
           }}
         />
       )}

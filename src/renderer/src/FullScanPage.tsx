@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { DriveInfo, FullScanCandidate, FullScanEvent } from "../../shared/types.ts";
 import { NOTA_PROVAVEL } from "../../shared/full-scan-rules.ts";
-import { formatarTamanho } from "../../shared/format.ts";
-import { IconeDisco } from "./Icones.tsx";
+import { formatarTamanho, nomeDoDisco, resumoDosAchados } from "../../shared/format.ts";
+import { Arco, IconeDisco } from "./Icones.tsx";
 
 const api = window.launcher;
 
@@ -26,12 +26,6 @@ function relativo(exe: string, pasta: string): string {
   return exe.toLowerCase().startsWith(pasta.toLowerCase())
     ? exe.slice(pasta.length).replace(/^[\\/]/, "")
     : exe;
-}
-
-/** "C:\" → "C:"; pasta de teste → o último nome. */
-function nomeDoDisco(root: string): string {
-  if (/^[a-z]:\\?$/i.test(root)) return root.slice(0, 2);
-  return root.split(/[\\/]/).filter(Boolean).pop() ?? root;
 }
 
 function duracao(ms: number): string {
@@ -88,6 +82,10 @@ export function FullScanPage({ visivel, onAviso, onStatus }: Props) {
   const [lembrarDesmarcados, setLembrarDesmarcados] = useState(true);
   const [recusados, setRecusados] = useState(0);
   const [importando, setImportando] = useState(false);
+  // Para o resumo do fim ("Achamos 12 jogos no disco D:"): o que já chegou e onde se procurou.
+  // Guardado direto no evento: o fim pode chegar antes do React aplicar as últimas linhas.
+  const achadasRef = useRef<Set<string>>(new Set());
+  const raizesRef = useRef<string[]>([]);
 
   useEffect(() => {
     void api.listDrives().then((d) => {
@@ -104,6 +102,7 @@ export function FullScanPage({ visivel, onAviso, onStatus }: Props) {
           setProgresso({ dir: ev.dir, dirs: ev.dirs, found: ev.found });
         } else if (ev.type === "candidate") {
           const c = ev.candidate;
+          achadasRef.current.add(c.folder);
           setLinhas((ls) =>
             ls.some((l) => l.c.folder === c.folder)
               ? ls
@@ -112,10 +111,17 @@ export function FullScanPage({ visivel, onAviso, onStatus }: Props) {
         } else {
           setEstado("fim");
           setProgresso((p) => ({ ...p, dirs: ev.dirs || p.dirs }));
+          const achados = resumoDosAchados(
+            [...achadasRef.current],
+            raizesRef.current,
+          );
+          const detalhes = `${ev.ms && ev.ms >= 1000 ? `${duracao(ev.ms)} · ` : ""}${(ev.dirs || 0).toLocaleString("pt-BR")} pastas vistas`;
           setResumo(
             ev.error
-              ? `A varredura parou com um erro: ${ev.error}`
-              : `${ev.canceled ? "Varredura cancelada" : "Varredura concluída"}${ev.ms ? ` em ${duracao(ev.ms)}` : ""} · ${(ev.dirs || 0).toLocaleString("pt-BR")} pastas vistas`,
+              ? `Deu ruim na varredura: ${ev.error}`
+              : ev.canceled
+                ? `Paramos no meio. ${achados} até aqui · ${detalhes}`
+                : `${achados} · ${detalhes}`,
           );
         }
       }),
@@ -128,6 +134,8 @@ export function FullScanPage({ visivel, onAviso, onStatus }: Props) {
   function comecar() {
     const raizes = (discos ?? []).map((d) => d.root).filter((r) => escolhidos.has(r));
     if (!raizes.length) return;
+    raizesRef.current = raizes;
+    achadasRef.current = new Set();
     setLinhas([]);
     setResumo("");
     setProgresso({ dir: raizes[0]!, dirs: 0, found: 0 });
@@ -171,13 +179,10 @@ export function FullScanPage({ visivel, onAviso, onStatus }: Props) {
       const sairam = new Set([...marcados.map((l) => l.c.folder), ...desmarcados]);
       setLinhas((ls) => ls.filter((l) => !sairam.has(l.c.folder)));
       const n = criados.length;
+      const d = desmarcados.length;
       onAviso(
-        (n === 1 ? "1 jogo importado" : `${n} jogos importados`) +
-          (desmarcados.length === 1
-            ? "; 1 desmarcado não será sugerido de novo."
-            : desmarcados.length
-              ? `; ${desmarcados.length} desmarcados não serão sugeridos de novo.`
-              : "."),
+        (n === 1 ? "1 jogo novo no Covil" : `${n} jogos novos no Covil`) +
+          (d === 1 ? ". 1 desmarcado não volta mais." : d ? `. ${d} desmarcados não voltam mais.` : ". Bora jogar!"),
       );
     } finally {
       setImportando(false);
@@ -189,12 +194,11 @@ export function FullScanPage({ visivel, onAviso, onStatus }: Props) {
   return (
     <section className="varredura" hidden={!visivel}>
       <div className="titulo">
-        <h1>Escanear o computador</h1>
+        <h1>Escanear o PC</h1>
         {linhas.length > 0 && <span className="chip">{linhas.length}</span>}
       </div>
       <p className="vr-sub">
-        Procura jogos em todos os discos, fora das pastas do Windows e de programas. Nada é adicionado sem você
-        confirmar.
+        Procuramos jogos em todos os discos, longe das pastas do Windows. Nada entra no Covil sem o seu ok.
       </p>
 
       <div className="vr-corpo">
@@ -253,17 +257,17 @@ export function FullScanPage({ visivel, onAviso, onStatus }: Props) {
               </button>
             ) : (
               <button className="btn primario" onClick={comecar} disabled={!totalDiscos.length}>
-                {estado === "inicio" ? "Começar varredura" : "Varrer de novo"}
+                {estado === "inicio" ? "Bora escanear" : "Escanear de novo"}
               </button>
             )}
             {recusados > 0 && !varrendo && (
               <span className="dica">
-                {recusados === 1 ? "1 pasta recusada" : `${recusados} pastas recusadas`} não é sugerida de novo ·{" "}
+                {recusados === 1 ? "1 pasta escondida" : `${recusados} pastas escondidas`} ·{" "}
                 <button
                   className="btn link"
                   onClick={() => void api.forgetRejected().then(() => setRecusados(0))}
                 >
-                  esquecer
+                  mostrar de novo
                 </button>
               </span>
             )}
@@ -284,12 +288,12 @@ export function FullScanPage({ visivel, onAviso, onStatus }: Props) {
                   </span>
                   <span className="dica">
                     {progresso.dirs.toLocaleString("pt-BR")} pastas · {linhas.length}{" "}
-                    {linhas.length === 1 ? "jogo encontrado" : "jogos encontrados"}
+                    {linhas.length === 1 ? "jogo achado" : "jogos achados"}
                   </span>
                 </>
               ) : (
                 <span className="dica">
-                  {resumo} · {linhas.length} {linhas.length === 1 ? "sugestão" : "sugestões"}
+                  {resumo}
                 </span>
               )}
             </div>
@@ -322,11 +326,14 @@ export function FullScanPage({ visivel, onAviso, onStatus }: Props) {
             </div>
 
             {visiveis.length === 0 ? (
-              <p className="vr-vazio">
-                {varrendo
-                  ? "Os jogos aparecem aqui conforme forem encontrados…"
-                  : "Nenhum jogo novo encontrado. Os que já estão na biblioteca e os recusados não aparecem."}
-              </p>
+              <div className="vr-vazio vazio-pequeno">
+                <Arco largura={56} apagado={!varrendo} respirando={varrendo} />
+                <p>
+                  {varrendo
+                    ? "Procurando… os jogos vão aparecendo aqui."
+                    : "Nenhum jogo novo. O que já tá no Covil ou foi escondido não aparece."}
+                </p>
+              </div>
             ) : (
               <div className="vr-lista">
                 {visiveis.map((l) => (
@@ -367,8 +374,8 @@ export function FullScanPage({ visivel, onAviso, onStatus }: Props) {
                     <Nota c={l.c} />
                     <button
                       className="vr-recusar"
-                      title="Não é jogo: não sugerir de novo"
-                      aria-label={`Não sugerir ${l.nome} de novo`}
+                      title="Não é jogo: esconder"
+                      aria-label={`Esconder ${l.nome}`}
                       onClick={() => void recusar([l.c.folder])}
                     >
                       ×
@@ -386,18 +393,18 @@ export function FullScanPage({ visivel, onAviso, onStatus }: Props) {
           <span>
             <strong>{marcados.length}</strong> de {linhas.length} selecionados
           </span>
-          <label className="caixa dica" title={varrendo ? "Disponível quando a varredura terminar" : undefined}>
+          <label className="caixa dica" title={varrendo ? "Dá pra marcar quando a varredura terminar" : undefined}>
             <input
               type="checkbox"
               checked={lembrarDesmarcados}
               disabled={varrendo}
               onChange={(e) => setLembrarDesmarcados(e.target.checked)}
             />
-            Não sugerir de novo os desmarcados
+            Esconder os desmarcados nas próximas
           </label>
           <span className="espaco" />
           <button className="btn primario" disabled={!marcados.length || importando} onClick={() => void importar()}>
-            Importar selecionados
+            Trazer pro Covil
           </button>
         </footer>
       )}

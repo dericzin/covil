@@ -1,7 +1,7 @@
 {
-  "name": "game-launcher",
+  "name": "covil",
   "version": "0.1.0",
-  "description": "Launcher local para jogos instalados no PC",
+  "description": "Covil: launcher local para os jogos instalados no PC",
   "main": "out/main/index.js",
   "scripts": {
     "dev": "electron-vite dev",
@@ -9,11 +9,15 @@
     "start": "electron-vite preview",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "node --test \"tests/*.test.mjs\"",
-    "dist": "electron-vite build && electron-builder --win"
+    "dist": "electron-vite build && electron-builder --win",
+    "icones": "node scripts/gerar-icones.mjs"
   },
   "author": "Thiago",
   "license": "UNLICENSED",
   "devDependencies": {
+    "@fontsource-variable/inter": "^5.3.0",
+    "@fontsource-variable/sora": "^5.3.0",
+    "@resvg/resvg-js": "^2.6.2",
     "@types/node": "^26.6.11",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
@@ -28,23 +32,29 @@
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
-  "productName": "Biblioteca",
+  "productName": "Covil",
   "private": true,
   "build": {
-    "appId": "local.thiago.biblioteca",
-    "productName": "Biblioteca",
+    "appId": "local.thiago.covil",
+    "productName": "Covil",
     "directories": {
-      "output": "release"
+      "output": "release",
+      "buildResources": "build"
     },
     "files": [
       "out/**/*"
     ],
     "win": {
-      "target": "nsis"
+      "target": "nsis",
+      "icon": "build/icon.ico"
     },
     "nsis": {
       "oneClick": false,
-      "allowToChangeInstallationDirectory": true
+      "allowToChangeInstallationDirectory": true,
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico",
+      "installerHeaderIcon": "build/icon.ico",
+      "shortcutName": "Covil"
     }
   }
 }

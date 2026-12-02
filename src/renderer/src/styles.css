@@ -1,4 +1,6 @@
+/* Covil: tokens de marca. Fontes empacotadas localmente (@fontsource-variable), sem CDN. */
 :root {
+  /* Cores */
   --fundo: #12161c;
   --lateral: #171c23;
   --painel: #1b2027;
@@ -6,14 +8,25 @@
   --borda: #2a313b;
   --texto: #e6eaf0;
   --texto-2: #8e98a6;
-  --ciano: #2fd2e6;
+  --ciano: #2fd2e6; /* marca e destaques */
+  --ciano-claro: #5fe0ef;
   --ciano-escuro: #1fb3c6;
-  --verde: #20c070;
-  --verde-escuro: #19a35e;
-  --amarelo: #ffc94d;
+  --ciano-suave: rgba(47, 210, 230, 0.16);
+  --verde: #20c070; /* só no botão Jogar */
+  --verde-claro: #2ad583;
+  --ambar: #f5b041; /* favoritos e novidades */
+  --ambar-suave: rgba(245, 176, 65, 0.14);
   --perigo: #e5534b;
+
+  /* Fontes */
+  --fonte-titulo: "Sora Variable", "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --fonte-ui: "Inter Variable", "Segoe UI", system-ui, sans-serif;
+
+  /* Forma do arco (logo, selos, estados vazios) */
+  --arco: 999px 999px 4px 4px;
+
   color-scheme: dark;
-  font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  font-family: var(--fonte-ui);
   font-size: 14px;
   color: var(--texto);
   background: var(--fundo);
@@ -72,9 +85,10 @@ button {
   align-items: center;
   gap: 6px;
   padding: 22px 0 18px;
+  font-family: var(--fonte-titulo);
   font-weight: 700;
-  font-size: 15px;
-  letter-spacing: 0.4px;
+  font-size: 19px;
+  letter-spacing: 0.2px;
 }
 
 .lateral-nav {
@@ -131,9 +145,9 @@ button {
   color: var(--texto-2);
 }
 
-.nav-contador.verde {
-  background: rgba(32, 192, 112, 0.18);
-  color: var(--verde);
+.nav-contador.ciano-forte {
+  background: var(--ciano-suave);
+  color: var(--ciano);
 }
 
 .lateral-rodape {
@@ -277,8 +291,9 @@ button {
 
 .titulo h1 {
   margin: 0;
+  font-family: var(--fonte-titulo);
   font-size: 19px;
-  font-weight: 500;
+  font-weight: 600;
 }
 
 .chip {
@@ -335,7 +350,7 @@ button {
 }
 
 .icone-botao.favorito-ligado {
-  color: var(--amarelo);
+  color: var(--ambar);
 }
 
 /* Índice A–Z */
@@ -408,7 +423,7 @@ button {
 }
 
 .card.rodando .card-capa {
-  box-shadow: inset 0 0 0 2px var(--verde);
+  box-shadow: inset 0 0 0 2px var(--ciano);
 }
 
 .capa-img {
@@ -471,10 +486,26 @@ button {
   align-items: center;
   justify-content: center;
   width: 26px;
-  height: 26px;
-  border-radius: 5px;
-  background: rgba(12, 15, 20, 0.85);
+  height: 28px;
+  padding-top: 2px;
+  border-radius: var(--arco);
+  background: rgba(18, 22, 28, 0.88);
   border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.selo-novo {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  z-index: 2;
+  width: auto;
+  padding: 3px 9px 0;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+  color: var(--ambar);
+  border-color: rgba(245, 176, 65, 0.35);
 }
 
 .selo-rodando::after {
@@ -482,13 +513,12 @@ button {
   width: 9px;
   height: 9px;
   border-radius: 50%;
-  background: var(--verde);
-  box-shadow: 0 0 8px var(--verde);
+  background: var(--ciano);
+  box-shadow: 0 0 8px var(--ciano);
 }
 
 .selo-favorito {
   color: #fff;
-  padding: 0;
   opacity: 0;
   transition: opacity 0.15s;
 }
@@ -499,7 +529,7 @@ button {
 }
 
 .selo-favorito.ligado {
-  color: var(--amarelo);
+  color: var(--ambar);
 }
 
 /* Nome e tempo aparecem ao passar o mouse */
@@ -562,12 +592,12 @@ button {
 }
 
 .jogar-redondo:hover:not(:disabled) {
-  background: #2ad583;
+  background: var(--verde-claro);
   transform: scale(1.08);
 }
 
 .jogar-redondo.rodando {
-  background: rgba(32, 192, 112, 0.18);
+  background: var(--ciano-suave);
   cursor: default;
   padding: 0;
 }
@@ -576,7 +606,7 @@ button {
   width: 10px;
   height: 10px;
   border-radius: 50%;
-  background: var(--verde);
+  background: var(--ciano);
   animation: pulso 1.4s ease-in-out infinite;
 }
 
@@ -609,7 +639,7 @@ button {
 }
 
 .linha.rodando {
-  box-shadow: inset 3px 0 0 var(--verde);
+  box-shadow: inset 3px 0 0 var(--ciano);
 }
 
 .linha-capa {
@@ -662,7 +692,9 @@ button {
 
 .vazio h2 {
   color: var(--texto);
+  font-family: var(--fonte-titulo);
   font-weight: 600;
+  margin: 18px 0 6px;
 }
 
 .vazio-acoes {
@@ -700,7 +732,7 @@ button {
 }
 
 .btn.primario:hover:not(:disabled) {
-  background: #5fe0ef;
+  background: var(--ciano-claro);
 }
 
 .btn.perigo {
@@ -1282,13 +1314,13 @@ code {
 }
 
 .vr-nota.provavel {
-  background: rgba(32, 192, 112, 0.14);
-  color: var(--verde);
+  background: var(--ciano-suave);
+  color: var(--ciano);
 }
 
 .vr-nota.talvez {
-  background: rgba(255, 201, 77, 0.12);
-  color: var(--amarelo);
+  background: var(--painel-2);
+  color: var(--texto-2);
 }
 
 .vr-recusar {
@@ -1318,4 +1350,74 @@ code {
 
 .vr-rodape strong {
   color: var(--ciano);
+}
+
+/* ---------- Arco do Covil: carregando e estados vazios ---------- */
+.arco {
+  position: relative;
+  display: inline-flex;
+  align-items: flex-end;
+  justify-content: center;
+  width: var(--arco-largura, 96px);
+  height: calc(var(--arco-largura, 96px) * 1.05);
+  border-radius: var(--arco);
+  background: var(--ciano);
+}
+
+.arco::before {
+  content: "";
+  width: 48%;
+  height: 58%;
+  border-radius: var(--arco);
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+  background: var(--fundo);
+}
+
+.arco > svg {
+  position: absolute;
+  bottom: 12%;
+  left: 50%;
+  transform: translateX(-38%);
+  color: var(--ciano);
+}
+
+.arco.apagado {
+  background: var(--painel-2);
+}
+
+.arco.apagado > svg {
+  color: var(--borda);
+}
+
+.arco.respirando {
+  animation: arco-respirar 1.6s ease-in-out infinite;
+}
+
+@keyframes arco-respirar {
+  50% {
+    box-shadow: 0 0 28px rgba(47, 210, 230, 0.45);
+    opacity: 0.75;
+  }
+}
+
+.carregando {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+  margin: 18vh auto 0;
+  color: var(--texto-2);
+  font-family: var(--fonte-titulo);
+}
+
+.vazio-pequeno {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+
+.vazio-pequeno p {
+  margin: 0;
 }
