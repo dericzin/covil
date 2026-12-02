@@ -6,6 +6,7 @@ import type { GamePatch, NewGame } from "../shared/types.ts";
 import * as store from "./store.ts";
 import { escanear } from "./scanner.ts";
 import { encerrarAcompanhamento, jogar, rodando } from "./launcher.ts";
+import { cancelarVarredura, iniciarVarredura, listarDiscos } from "./full-scan-main.ts";
 
 app.setName("Biblioteca");
 // Pasta de dados alternativa (testes): BIBLIOTECA_DADOS=C:\algum\lugar
@@ -143,6 +144,42 @@ function registrarIpc(): void {
     return resultado;
   });
 
+  // ---------- Varredura do computador ----------
+  ipcMain.handle("fullscan:drives", () => listarDiscos());
+
+  ipcMain.handle("fullscan:start", (_e, raizes: unknown) => {
+    const lista = Array.isArray(raizes) ? raizes.filter((r): r is string => typeof r === "string" && !!r) : [];
+    if (!lista.length) return;
+    // Jogos que já estão na biblioteca não voltam como sugestão.
+    const exes = store.listar().map((g) => g.exePath.toLowerCase());
+    const jaTem = (pasta: string) => {
+      const prefixo = pasta.toLowerCase().replace(/[\\/]+$/, "") + "\\";
+      return exes.some((e) => e.startsWith(prefixo));
+    };
+    iniciarVarredura(lista, store.listarRecusados(), (ev) => {
+      if (ev.type === "candidate" && jaTem(ev.candidate.folder)) return;
+      janela?.webContents.send("fullscan:event", ev);
+    });
+  });
+
+  ipcMain.handle("fullscan:cancel", () => cancelarVarredura());
+
+  ipcMain.handle("fullscan:icon", async (_e, exe: string) => {
+    try {
+      const img = await app.getFileIcon(exe, { size: "normal" });
+      return img.isEmpty() ? null : img.toDataURL();
+    } catch {
+      return null;
+    }
+  });
+
+  ipcMain.handle("fullscan:reject", (_e, pastas: unknown) => {
+    if (Array.isArray(pastas)) store.recusar(pastas.filter((p): p is string => typeof p === "string"));
+    return store.listarRecusados().length;
+  });
+  ipcMain.handle("fullscan:rejected-count", () => store.listarRecusados().length);
+  ipcMain.handle("fullscan:forget-rejected", () => store.esquecerRecusados());
+
   ipcMain.handle("games:launch", async (_e, id: string) => {
     const game = store.obter(id);
     const r = await jogar(game, avisarRodando, (gid, inicio, fim, contar) => {
@@ -201,6 +238,7 @@ if (!app.requestSingleInstanceLock()) {
 
   // Fechar o launcher com jogo aberto: conta o tempo até agora.
   app.on("before-quit", () => {
+    cancelarVarredura();
     const agora = new Date();
     for (const { id, inicio } of encerrarAcompanhamento()) {
       store.registrarSessao(id, inicio, agora);

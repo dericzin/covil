@@ -5,11 +5,13 @@ import { version } from "../../../package.json";
 import { GameCard, GameRow, type AcoesDoJogo } from "./GameCard.tsx";
 import { EditDialog } from "./EditDialog.tsx";
 import { ScanDialog } from "./ScanDialog.tsx";
+import { FullScanPage } from "./FullScanPage.tsx";
 import { Menu } from "./Menu.tsx";
 import {
   IconeAtualizar,
   IconeBusca,
   IconeControle,
+  IconeRadar,
   IconeEstrela,
   IconeGrade,
   IconeLista,
@@ -68,6 +70,9 @@ export function App() {
   const [visao, setVisao] = useState<Visao>(lerVisao);
   const [editando, setEditando] = useState<string | null>(null);
   const [escaneando, setEscaneando] = useState(false);
+  const [tela, setTela] = useState<"biblioteca" | "varredura">("biblioteca");
+  const [varredura, setVarredura] = useState({ varrendo: false, achados: 0 });
+  const avisar = useCallback((texto: string, erro?: boolean) => setAviso({ texto, erro }), []);
   const [contexto, setContexto] = useState<MenuDeContexto | null>(null);
   const [aviso, setAviso] = useState<{ texto: string; erro?: boolean } | null>(null);
   const conteudo = useRef<HTMLElement>(null);
@@ -193,9 +198,12 @@ export function App() {
           {itensDoMenu.map((item) => (
             <button
               key={item.filtro}
-              className={filtro === item.filtro ? "nav-item ativo" : "nav-item"}
-              aria-current={filtro === item.filtro ? "page" : undefined}
-              onClick={() => setFiltro(item.filtro)}
+              className={tela === "biblioteca" && filtro === item.filtro ? "nav-item ativo" : "nav-item"}
+              aria-current={tela === "biblioteca" && filtro === item.filtro ? "page" : undefined}
+              onClick={() => {
+                setFiltro(item.filtro);
+                setTela("biblioteca");
+              }}
             >
               {item.icone}
               <span>{item.rotulo}</span>
@@ -215,11 +223,27 @@ export function App() {
             <IconePasta />
             <span>Escanear pasta</span>
           </button>
+          <button
+            className={tela === "varredura" ? "nav-item ativo" : "nav-item"}
+            aria-current={tela === "varredura" ? "page" : undefined}
+            onClick={() => setTela("varredura")}
+          >
+            <IconeRadar />
+            <span>Escanear o PC</span>
+            {(varredura.varrendo || varredura.achados > 0) && (
+              <em className={varredura.varrendo ? "nav-contador ciano pulsando" : "nav-contador"}>
+                {varredura.achados}
+              </em>
+            )}
+          </button>
         </nav>
         <footer className="lateral-rodape">Versão {version}</footer>
       </aside>
 
       <div className="principal">
+        <FullScanPage visivel={tela === "varredura"} onAviso={avisar} onStatus={setVarredura} />
+        {tela === "biblioteca" && (
+        <>
         <header className="topo">
           <label className="busca">
             <IconeBusca />
@@ -298,8 +322,11 @@ export function App() {
             <div className="vazio">
               <Logo tamanho={64} />
               <h2>Sua biblioteca está vazia</h2>
-              <p>Adicione um jogo apontando o executável, ou escaneie a pasta onde seus jogos estão.</p>
+              <p>Adicione um jogo apontando o executável, escaneie a pasta onde seus jogos estão ou procure em todos os discos.</p>
               <div className="vazio-acoes">
+                <button className="btn" onClick={() => setTela("varredura")}>
+                  Escanear o PC
+                </button>
                 <button className="btn" onClick={() => setEscaneando(true)}>
                   Escanear pasta
                 </button>
@@ -336,6 +363,8 @@ export function App() {
             </div>
           )}
         </main>
+        </>
+        )}
       </div>
 
       {contexto && (

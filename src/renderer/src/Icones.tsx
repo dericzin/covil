@@ -129,3 +129,16 @@ export const Logo = ({ tamanho = 44 }: P) => (
     <path d="M20 17.5v13l11-6.5z" fill="#2fd2e6" />
   </svg>
 );
+export const IconeDisco = (p: P) => (
+  <Svg {...p}>
+    <rect x="3" y="13" width="18" height="7" rx="2" />
+    <path d="M5 13 7.5 5h9L19 13M17 16.5h.01M14 16.5h.01" />
+  </Svg>
+);
+export const IconeRadar = (p: P) => (
+  <Svg {...p}>
+    <circle cx="12" cy="12" r="9" />
+    <circle cx="12" cy="12" r="5" />
+    <path d="M12 12 18.5 5.5" />
+  </Svg>
+);

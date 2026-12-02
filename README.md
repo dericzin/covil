@@ -23,6 +23,21 @@ O Electron já traz o que o app precisa: abrir processos, extrair ícones de
   `_CommonRedist`), `UnityCrashHandler`, anti-cheat etc. Você confere nome e
   executável de cada um antes de adicionar. Jogos já na biblioteca não
   aparecem.
+- **Escanear o PC:** procura jogos em todos os discos fixos (você escolhe
+  quais; todos vêm marcados). Roda em segundo plano, com a pasta atual, o total
+  de pastas vistas e os jogos aparecendo enquanto procura; dá para cancelar.
+  Pula Windows, ProgramData, Temp, lixeira, `node_modules`, `.git`,
+  `Program FilesCommon Files`, drivers e pastas de programas conhecidos; não
+  entra em links/junctions e segue sem as pastas sem permissão. Cada pasta de
+  jogo ganha uma nota de 0 a 100 (Unity, Unreal, `.pak`, `steam_api`, DLLs de
+  DirectX, estar em `Jogos`/`Games`/`Repacks`/`steamapps`, tamanho, exe com o
+  nome da pasta). Na revisão: nome editável, troca de executável, ícone e nota;
+  os prováveis (60+) já vêm marcados. "×" ou "não sugerir de novo os
+  desmarcados" guarda a pasta em `recusados.json`; jogos já na biblioteca não
+  aparecem.
+
+  ![Escanear o PC](docs/captura-varredura.png)
+
 - **Jogar** (botão ou duplo clique na capa): abre com a pasta de trabalho
   certa, argumentos opcionais e, se marcado, como administrador (pede o UAC).
 - **Tempo de jogo:** conta enquanto o jogo roda, inclusive quando o `.exe`
@@ -32,7 +47,8 @@ O Electron já traz o que o app precisa: abrir processos, extrair ícones de
   executável, pasta de trabalho, argumentos, administrador, remover (só da
   biblioteca, os arquivos do jogo ficam).
 
-Os dados ficam em `%APPDATA%\Biblioteca\`: `library.json` com a biblioteca e
+Os dados ficam em `%APPDATA%\Biblioteca\`: `library.json` com a biblioteca, `recusados.json` com as pastas recusadas na
+varredura e
 `covers\` com as capas e os ícones.
 
 ## Rodar em desenvolvimento
@@ -64,7 +80,7 @@ execução: "Mais informações" → "Executar assim mesmo".
 ## Outros comandos
 
 ```powershell
-npm test           # testes das regras de escaneamento e dos textos de tempo
+npm test           # testes do escaneamento (regras, nota, varredura em pastas falsas) e dos textos
 npm run typecheck  # TypeScript
 npm run build      # só compila (out/)
 npm start          # abre a versão compilada
@@ -74,10 +90,11 @@ npm start          # abre a versão compilada
 
 ```
 src/main/       processo principal: janela, IPC, biblioteca (store.ts),
-                escaneamento (scanner.ts), abrir e acompanhar jogos (launcher.ts)
+                escaneamento (scanner.ts), varredura do PC (full-scan*.ts, num
+                worker_thread), abrir e acompanhar jogos (launcher.ts)
 src/preload/    ponte segura entre a janela e o processo principal
 src/renderer/   interface em React (grade, editar, escanear)
-src/shared/     tipos e regras puras (scan-rules.ts, format.ts), testadas em tests/
+src/shared/     tipos e regras puras (scan-rules.ts, full-scan-rules.ts, format.ts), testadas em tests/
 ```
 
 ## Limitações conhecidas
@@ -96,4 +113,11 @@ A variável `BIBLIOTECA_DADOS` troca a pasta de dados (biblioteca e capas):
 
 ```powershell
 $env:BIBLIOTECA_DADOS = "$env:TEMP\biblioteca-teste"; npm run dev
+```
+
+E `BIBLIOTECA_VARRER` troca os discos de "Escanear o PC" por pastas (separadas
+por `;`), para testar a varredura sem percorrer os discos de verdade:
+
+```powershell
+$env:BIBLIOTECA_VARRER = "C:\teste\D;C:\teste\E"; npm run dev
 ```

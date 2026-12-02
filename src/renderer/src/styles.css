@@ -943,3 +943,379 @@ code {
   background: #3a1f1f;
   border-color: #6b2f2c;
 }
+
+/* ---------- Escanear o computador ---------- */
+.nav-contador.ciano {
+  background: rgba(47, 210, 230, 0.16);
+  color: var(--ciano);
+}
+
+.nav-contador.pulsando {
+  animation: vr-pulsar 1.4s ease-in-out infinite;
+}
+
+@keyframes vr-pulsar {
+  50% {
+    box-shadow: 0 0 0 4px rgba(47, 210, 230, 0.12);
+  }
+}
+
+.varredura {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  padding-top: 14px;
+}
+
+.varredura[hidden] {
+  display: none;
+}
+
+.vr-sub {
+  margin: 2px 24px 0;
+  color: var(--texto-2);
+}
+
+.vr-corpo {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 16px 24px 24px;
+}
+
+.vr-painel {
+  background: var(--painel);
+  border: 1px solid var(--borda);
+  border-radius: 8px;
+  padding: 14px 16px;
+}
+
+.vr-painel-topo {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.vr-painel-topo h2 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.vr-discos {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 10px;
+}
+
+.vr-disco {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 6px;
+  border: 1px solid var(--borda);
+  background: var(--fundo);
+  cursor: pointer;
+  color: var(--texto-2);
+}
+
+.vr-disco.ligado {
+  border-color: rgba(47, 210, 230, 0.55);
+  background: rgba(47, 210, 230, 0.06);
+  color: var(--ciano);
+}
+
+.vr-disco-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--texto);
+}
+
+.vr-disco-info strong {
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.vr-disco-info strong span {
+  font-weight: 400;
+  color: var(--texto-2);
+  margin-left: 4px;
+}
+
+.vr-disco-info em {
+  font-style: normal;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  margin-left: 8px;
+  padding: 1px 6px;
+  border-radius: 3px;
+  background: var(--painel-2);
+  color: var(--texto-2);
+}
+
+.vr-disco-info small {
+  font-size: 11px;
+  color: var(--texto-2);
+}
+
+.vr-uso {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--painel-2);
+  overflow: hidden;
+}
+
+.vr-uso i {
+  display: block;
+  height: 100%;
+  background: var(--ciano-escuro);
+}
+
+.vr-acoes {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 14px;
+}
+
+.vr-progresso {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.vr-barra {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--painel-2);
+  overflow: hidden;
+}
+
+.vr-barra i {
+  display: block;
+  height: 100%;
+  width: 100%;
+  background: var(--ciano);
+}
+
+.vr-barra.andando i {
+  width: 30%;
+  animation: vr-andar 1.3s ease-in-out infinite;
+}
+
+@keyframes vr-andar {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(340%);
+  }
+}
+
+.vr-progresso-texto {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+  min-width: 0;
+}
+
+.vr-pasta {
+  flex: 1;
+  min-width: 0;
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 12px;
+  color: #c9d0da;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  direction: rtl;
+  text-align: left;
+}
+
+.vr-revisao {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.vr-ferramentas {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.vr-vazio {
+  margin: 30px 0;
+  text-align: center;
+  color: var(--texto-2);
+}
+
+.vr-lista {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.vr-linha {
+  display: grid;
+  grid-template-columns: auto 40px minmax(0, 1.3fr) minmax(0, 1fr) 76px 28px;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: var(--painel);
+  border: 1px solid transparent;
+}
+
+.vr-linha:hover {
+  border-color: var(--borda);
+}
+
+.vr-linha.desmarcada {
+  opacity: 0.55;
+}
+
+.vr-icone {
+  width: 40px;
+  height: 40px;
+  border-radius: 6px;
+  background: var(--painel-2);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  color: var(--ciano);
+}
+
+.vr-icone img {
+  width: 32px;
+  height: 32px;
+}
+
+.vr-nome {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.vr-nome input,
+.vr-linha select {
+  width: 100%;
+  padding: 5px 8px;
+  background: var(--fundo);
+  border: 1px solid var(--borda);
+  border-radius: 5px;
+  outline: none;
+}
+
+.vr-nome input {
+  font-weight: 600;
+}
+
+.vr-nome input:focus,
+.vr-linha select:focus {
+  border-color: var(--ciano);
+}
+
+.vr-linha select:disabled {
+  opacity: 1;
+  color: var(--texto-2);
+}
+
+.vr-nome small {
+  display: flex;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--texto-2);
+  padding-left: 2px;
+  min-width: 0;
+}
+
+.vr-nome small b {
+  flex: none;
+  font-weight: 600;
+  color: #c9d0da;
+}
+
+/* Corta o começo do caminho, para a pasta do jogo ficar visível. */
+.vr-caminho {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  direction: rtl;
+  text-align: left;
+}
+
+.vr-nota {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 4px 0;
+  border-radius: 5px;
+  line-height: 1.15;
+  cursor: help;
+}
+
+.vr-nota strong {
+  font-size: 16px;
+}
+
+.vr-nota span {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.vr-nota.provavel {
+  background: rgba(32, 192, 112, 0.14);
+  color: var(--verde);
+}
+
+.vr-nota.talvez {
+  background: rgba(255, 201, 77, 0.12);
+  color: var(--amarelo);
+}
+
+.vr-recusar {
+  width: 28px;
+  height: 28px;
+  border: none;
+  border-radius: 5px;
+  background: none;
+  color: var(--texto-2);
+  font-size: 20px;
+  line-height: 1;
+}
+
+.vr-recusar:hover {
+  background: #2a1717;
+  color: #ff8d86;
+}
+
+.vr-rodape {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 12px 24px;
+  border-top: 1px solid var(--borda);
+  background: var(--lateral);
+}
+
+.vr-rodape strong {
+  color: var(--ciano);
+}

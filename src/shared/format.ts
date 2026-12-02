@@ -24,3 +24,16 @@ export function formatarUltimaVez(iso: string | null, agora: Date = new Date()):
   if (dias < 30) return `Jogado há ${dias} dias`;
   return `Jogado em ${data.toLocaleDateString("pt-BR")}`;
 }
+
+/** "1,2 GB", "350 MB" */
+export function formatarTamanho(bytes: number): string {
+  const unidades = ["B", "KB", "MB", "GB", "TB"];
+  let v = bytes;
+  let i = 0;
+  while (v >= 1024 && i < unidades.length - 1) {
+    v /= 1024;
+    i++;
+  }
+  const casas = v < 10 && i >= 2 ? 1 : 0;
+  return `${v.toLocaleString("pt-BR", { maximumFractionDigits: casas, minimumFractionDigits: casas })} ${unidades[i]}`;
+}

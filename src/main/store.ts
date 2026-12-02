@@ -137,3 +137,47 @@ export function marcarInicio(id: string, inicio: Date): void {
   g.lastPlayedAt = inicio.toISOString();
   salvar();
 }
+
+// ---------- Recusados na varredura do computador ----------
+// Pastas que o usuário disse que não são jogos: não são sugeridas de novo.
+// Ficam em %APPDATA%\Biblioteca\recusados.json.
+
+let recusados: string[] | null = null;
+
+function arquivoDeRecusados(): string {
+  return path.join(dataDir(), "recusados.json");
+}
+
+export function listarRecusados(): string[] {
+  if (!recusados) {
+    try {
+      const dados = JSON.parse(fs.readFileSync(arquivoDeRecusados(), "utf8")) as { folders?: unknown };
+      recusados = Array.isArray(dados.folders) ? dados.folders.filter((f) => typeof f === "string") : [];
+    } catch {
+      recusados = [];
+    }
+  }
+  return [...recusados];
+}
+
+function salvarRecusados(lista: string[]): void {
+  recusados = lista;
+  fs.mkdirSync(dataDir(), { recursive: true });
+  fs.writeFileSync(arquivoDeRecusados(), JSON.stringify({ folders: lista }, null, 2), "utf8");
+}
+
+export function recusar(pastas: string[]): void {
+  const atuais = listarRecusados();
+  const vistos = new Set(atuais.map((p) => p.toLowerCase()));
+  for (const p of pastas) {
+    if (typeof p === "string" && p && !vistos.has(p.toLowerCase())) {
+      vistos.add(p.toLowerCase());
+      atuais.push(p);
+    }
+  }
+  salvarRecusados(atuais);
+}
+
+export function esquecerRecusados(): void {
+  salvarRecusados([]);
+}

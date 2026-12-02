@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from "electron";
-import type { Game, LauncherApi } from "../shared/types.ts";
+import type { FullScanEvent, Game, LauncherApi } from "../shared/types.ts";
 
 const api: LauncherApi = {
   listGames: () => ipcRenderer.invoke("games:list"),
@@ -19,6 +19,18 @@ const api: LauncherApi = {
     ipcRenderer.on("library-changed", fn);
     return () => ipcRenderer.removeListener("library-changed", fn);
   },
+  listDrives: () => ipcRenderer.invoke("fullscan:drives"),
+  startFullScan: (roots) => ipcRenderer.invoke("fullscan:start", roots),
+  cancelFullScan: () => ipcRenderer.invoke("fullscan:cancel"),
+  onFullScanEvent: (cb) => {
+    const fn = (_e: unknown, ev: FullScanEvent) => cb(ev);
+    ipcRenderer.on("fullscan:event", fn);
+    return () => ipcRenderer.removeListener("fullscan:event", fn);
+  },
+  exeIcon: (exePath) => ipcRenderer.invoke("fullscan:icon", exePath),
+  rejectFolders: (folders) => ipcRenderer.invoke("fullscan:reject", folders),
+  rejectedCount: () => ipcRenderer.invoke("fullscan:rejected-count"),
+  forgetRejected: () => ipcRenderer.invoke("fullscan:forget-rejected"),
   onRunningChanged: (cb) => {
     const fn = (_e: unknown, ids: string[]) => cb(ids);
     ipcRenderer.on("running-changed", fn);

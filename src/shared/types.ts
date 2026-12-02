@@ -36,6 +36,36 @@ export interface ScanResult {
   candidates: ScanCandidate[];
 }
 
+/** Disco fixo que pode ser varrido. */
+export interface DriveInfo {
+  /** "C:\" */
+  root: string;
+  label: string;
+  sizeBytes: number;
+  freeBytes: number;
+  /** Disco onde está o Windows. */
+  system: boolean;
+}
+
+/** Jogo provável achado na varredura do computador. */
+export interface FullScanCandidate {
+  /** Pasta do jogo. */
+  folder: string;
+  suggestedName: string;
+  /** Executáveis (caminho completo), o mais provável primeiro. */
+  exes: string[];
+  /** 0 a 100: quanto parece ser jogo. */
+  score: number;
+  /** Por que parece jogo ("Unity", "steam_api"...). */
+  reasons: string[];
+  sizeBytes: number;
+}
+
+export type FullScanEvent =
+  | { type: "progress"; dir: string; dirs: number; found: number }
+  | { type: "candidate"; candidate: FullScanCandidate }
+  | { type: "done"; canceled: boolean; dirs: number; found: number; ms: number; error?: string };
+
 export interface LauncherApi {
   listGames(): Promise<Game[]>;
   runningGames(): Promise<string[]>;
@@ -50,5 +80,14 @@ export interface LauncherApi {
   launch(id: string): Promise<{ ok: true } | { ok: false; error: string }>;
   openFolder(id: string): Promise<void>;
   onLibraryChanged(cb: (games: Game[]) => void): () => void;
+  // Varredura do computador
+  listDrives(): Promise<DriveInfo[]>;
+  startFullScan(roots: string[]): Promise<void>;
+  cancelFullScan(): Promise<void>;
+  onFullScanEvent(cb: (ev: FullScanEvent) => void): () => void;
+  exeIcon(exePath: string): Promise<string | null>;
+  rejectFolders(folders: string[]): Promise<number>;
+  rejectedCount(): Promise<number>;
+  forgetRejected(): Promise<void>;
   onRunningChanged(cb: (ids: string[]) => void): () => void;
 }
