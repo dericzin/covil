@@ -14,7 +14,7 @@
     "lancar": "node scripts/lancar.mjs"
   },
   "author": "Thiago",
-  "license": "UNLICENSED",
+  "license": "MIT",
   "devDependencies": {
     "@fontsource-variable/inter": "^5.3.0",
     "@fontsource-variable/sora": "^5.3.0",
