@@ -1,9 +1,12 @@
 import { app, BrowserWindow, dialog, ipcMain, net, protocol, shell } from "electron";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import type { CoverBatchEvent, Game, GamePatch, NewGame, Settings, StoreUninstall, UninstallInfo, UninstallResult } from "../shared/types.ts";
+import type { CoverBatchEvent, DeleteFolderResult, Game, GamePatch, NewGame, Settings, StoreUninstall, UninstallInfo, UninstallResult } from "../shared/types.ts";
 import { argumentosSilenciosos, pastaDoJogo, tipoDeDesinstalador } from "../shared/uninstall-rules.ts";
+import { pastaParaApagar, type PodeApagar } from "../shared/delete-folder-rules.ts";
+import { conferirPasta, tamanhoDaPasta } from "./delete-folder.ts";
 import * as store from "./store.ts";
 import { escanear } from "./scanner.ts";
 import { encerrarAcompanhamento, jogar, jogoAberto, nomesDosProcessos, rodando } from "./launcher.ts";
@@ -34,7 +37,7 @@ import {
   loteRodando,
   testarChaveSteamGridDb,
 } from "./covers.ts";
-import { capaAoAdicionar, chaveSteamGridDb, gravarCapaAoAdicionar, gravarChaveSteamGridDb } from "./settings.ts";
+import { capaAoAdicionar, chaveSteamGridDb, gravarCapaAoAdicionar, gravarChaveSteamGridDb, pastasVigiadas } from "./settings.ts";
 import { chaveSteamGridDbValida } from "../shared/cover-rules.ts";
 import { gravarInicializacao, lerInicializacao } from "./startup.ts";
 import { abertoEscondido } from "../shared/startup-rules.ts";
@@ -347,7 +350,7 @@ function registrarIpc(): void {
         return desinstalarPelaLoja(game, info.store);
       }
       if (!info.uninstaller) {
-        return { status: "erro", error: "Não achei o desinstalador desse jogo. Escolhe um em Editar." };
+        return { status: "erro", error: "Esse jogo não tem desinstalador. Abre o Desinstalar de novo." };
       }
       if (info.running) {
         return { status: "erro", error: "O jogo tá aberto. Fecha ele antes de desinstalar." };
@@ -377,6 +380,48 @@ function registrarIpc(): void {
 
   // "Cancelei na Steam": para de esperar a loja (ou o desinstalador).
   ipcMain.handle("uninstall:stop", (_e, id: string) => pedirParada(id));
+
+  // ---------- Jogo sem desinstalador: a pasta vai para a Lixeira ----------
+  ipcMain.handle("uninstall:folder-size", async (_e, id: string) => {
+    const info = await infoDeDesinstalacao(store.obter(id));
+    return info.deleteFolder?.allowed ? tamanhoDaPasta(info.folder) : null;
+  });
+
+  ipcMain.handle("uninstall:trash-folder", (_e, id: string, pasta: unknown) =>
+    apagarPastaDoJogo(id, pasta, async (folder) => {
+      try {
+        await shell.trashItem(folder);
+      } catch {
+        recusadasPelaLixeira.set(id, folder);
+        return {
+          status: "lixeiraRecusou",
+          error: "A Lixeira não aceitou a pasta (grande demais, disco sem Lixeira ou arquivo em uso).",
+        };
+      }
+      return { status: "removido" };
+    }),
+  );
+
+  ipcMain.handle("uninstall:delete-folder", (_e, id: string, pasta: unknown, nome: unknown) =>
+    apagarPastaDoJogo(id, pasta, async (folder) => {
+      if (recusadasPelaLixeira.get(id) !== folder) {
+        return { status: "erro", error: "Primeiro tenta a Lixeira." };
+      }
+      if (typeof nome !== "string" || !mesmoTexto(nome, store.obter(id).name)) {
+        return { status: "erro", error: "O nome digitado não bate com o do jogo." };
+      }
+      try {
+        await fs.promises.rm(folder, { recursive: true, force: true, maxRetries: 2 });
+      } catch (e) {
+        return {
+          status: "erro",
+          error: `Não deu pra apagar tudo (${(e as Error).message}). Pode ter sobrado parte da pasta.`,
+        };
+      }
+      recusadasPelaLixeira.delete(id);
+      return { status: "removido" };
+    }),
+  );
 
   ipcMain.handle("games:launch", async (_e, id: string) => {
     if (desinstalando(id)) return { ok: false, error: "Esse jogo tá sendo desinstalado." };
@@ -440,13 +485,92 @@ async function infoDeDesinstalacao(game: Game): Promise<UninstallInfo> {
   // Jogo de loja (Steam, Riot, Epic): quem desinstala é a loja.
   const loja = await desinstalacaoPelaLoja(game.exePath);
   const folder = loja?.folder ?? pastaDoJogo(game.exePath, des);
+  let deleteFolder: UninstallInfo["deleteFolder"] = null;
+  if (!loja && !des) {
+    const r = travasDaPasta(game, folder);
+    deleteFolder = r.ok ? { allowed: true } : { allowed: false, reason: r.motivo };
+  }
   return {
     uninstaller: des,
     store: loja,
     folder,
     silentAvailable: !!des && argumentosSilenciosos(tipoDeDesinstalador(des)) !== null,
     running: await jogoAberto(game, folder),
+    deleteFolder,
   };
+}
+
+/** Pastas que a Lixeira recusou nesta execução: só elas podem ser apagadas de vez. */
+const recusadasPelaLixeira = new Map<string, string>();
+
+function mesmoTexto(a: string, b: string): boolean {
+  return a.trim().toLocaleLowerCase("pt-BR") === b.trim().toLocaleLowerCase("pt-BR");
+}
+
+/** As travas de "apagar a pasta" com as pastas protegidas deste PC. */
+function travasDaPasta(game: Game, pasta: string): PodeApagar {
+  const env = process.env;
+  const doElectron = (["home", "desktop", "documents", "downloads", "music", "pictures", "videos"] as const).map((n) => {
+    try {
+      return app.getPath(n);
+    } catch {
+      return "";
+    }
+  });
+  const preenchidas = (lista: (string | undefined)[]) => lista.filter((p): p is string => !!p);
+  return conferirPasta({
+    pasta,
+    exePath: game.exePath,
+    outrosJogos: store.listar().filter((g) => g.id !== game.id),
+    deLoja: !!game.launchVia || !!detectarLauncher(game.exePath, ""),
+    intocaveis: preenchidas([
+      env.SystemRoot,
+      env.ProgramFiles,
+      env["ProgramFiles(x86)"],
+      env.ProgramW6432,
+      env.ProgramData,
+      // O próprio Covil (instalado ou em desenvolvimento) e os dados dele.
+      path.dirname(process.execPath),
+      app.getAppPath(),
+      store.dataDir(),
+      env.APPDATA && path.join(env.APPDATA, "Covil"),
+      env.LOCALAPPDATA && path.join(env.LOCALAPPDATA, "Programs", "Covil"),
+      env.LOCALAPPDATA && path.join(env.LOCALAPPDATA, "covil-updater"),
+    ]),
+    pessoais: preenchidas([
+      ...doElectron,
+      env.USERPROFILE,
+      env.PUBLIC,
+      env.APPDATA,
+      env.LOCALAPPDATA,
+      env.OneDrive,
+      env.OneDriveConsumer,
+      env.OneDriveCommercial,
+    ]),
+    pastasDeJogos: pastasVigiadas() ?? [],
+    temporaria: os.tmpdir(),
+  });
+}
+
+/** Confere tudo de novo, na hora, e só então apaga com `fazer`. */
+async function apagarPastaDoJogo(
+  id: string,
+  pastaMostrada: unknown,
+  fazer: (pasta: string) => Promise<DeleteFolderResult>,
+): Promise<DeleteFolderResult> {
+  if (desinstalando(id)) return { status: "erro", error: "Esse jogo já tá sendo desinstalado." };
+  return comTrava(id, async () => {
+    const info = await infoDeDesinstalacao(store.obter(id));
+    if (info.store || info.uninstaller || !info.deleteFolder) {
+      return { status: "erro", error: "Esse jogo tem desinstalador: usa o Desinstalar normal." };
+    }
+    if (!info.deleteFolder.allowed) return { status: "erro", error: info.deleteFolder.reason };
+    if (info.running) return { status: "erro", error: "O jogo tá aberto. Fecha ele antes de desinstalar." };
+    if (info.folder !== pastaMostrada || info.folder !== pastaParaApagar(store.obter(id).exePath)) {
+      return { status: "erro", error: "A pasta do jogo mudou. Abre o Desinstalar de novo." };
+    }
+    return fazer(info.folder);
+  });
 }
 
 /** Chama a loja (Steam, Riot ou Epic) e espera o jogo sair do PC. */

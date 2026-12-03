@@ -162,6 +162,16 @@ O Electron já traz o que o app precisa: abrir processos, extrair ícones de
   (o mesmo de "Programas instalados"). Na Epic não há endereço confiável: o Covil
   abre o launcher e explica o caminho. Sem a loja instalada, vale o desinstalador
   da pasta.
+- **Sem desinstalador** (e fora das lojas): Desinstalar manda a pasta do jogo
+  para a **Lixeira**. A confirmação mostra o caminho e o tamanho e pede para
+  marcar "Entendo que a pasta vai para a Lixeira". Se a Lixeira recusar (pasta
+  grande demais, disco sem Lixeira, arquivo em uso), dá para apagar de vez, só
+  depois de digitar o nome do jogo. O Covil não apaga disco, pastas do Windows
+  e de programas, AppData (menos subpastas de `%TEMP%`), a pasta do usuário,
+  Desktop, Documentos, Downloads e OneDrive em si, o próprio Covil e os dados
+  dele, pastas de jogos vigiadas ou com nome de coleção (`D:Jogos`), junções,
+  rede, nem pasta com outro jogo da biblioteca. Regras em
+  `src/shared/delete-folder-rules.ts`, testadas.
 - **Remover da biblioteca:** só tira da lista; os arquivos ficam no PC.
 - **Abrir com o Windows** (Configurações → Inicialização): "Abrir o Covil
   quando o Windows iniciar" (desligado por padrão) e "Começar minimizado"

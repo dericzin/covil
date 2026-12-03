@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { Game, StoreUninstall, UninstallInfo } from "../../shared/types.ts";
-import { formatarTempoDeJogo } from "../../shared/format.ts";
+import { formatarTamanho, formatarTempoDeJogo } from "../../shared/format.ts";
 import { Arco } from "./Icones.tsx";
 import { Modal } from "./Modal.tsx";
 
@@ -23,7 +23,9 @@ type Etapa =
   | { tipo: "carregando" }
   | { tipo: "confirmar"; info: UninstallInfo }
   | { tipo: "rodando"; silencioso: boolean; loja: StoreUninstall | null }
-  | { tipo: "sumiu"; sobrouPasta: boolean; pasta: string };
+  | { tipo: "apagando" }
+  | { tipo: "recusou"; info: UninstallInfo; motivo: string }
+  | { tipo: "sumiu"; sobrouPasta: boolean; pasta: string; destino?: "lixeira" | "apagada" };
 
 interface Props {
   game: Game;
@@ -38,10 +40,19 @@ export function UninstallDialog({ game, onFechar, onAviso, onEditar }: Props) {
   const [etapa, setEtapa] = useState<Etapa>({ tipo: "carregando" });
   const [silencioso, setSilencioso] = useState(false);
   const [tirarDoCovil, setTirarDoCovil] = useState(true);
+  /** Sem desinstalador: marcou que entende que a pasta vai para a Lixeira. */
+  const [entendi, setEntendi] = useState(false);
+  const [nomeDigitado, setNomeDigitado] = useState("");
+  /** Tamanho da pasta; undefined enquanto mede. */
+  const [tamanho, setTamanho] = useState<number | null | undefined>(undefined);
 
   useEffect(() => {
     let vivo = true;
-    void api.uninstallInfo(game.id).then((info) => vivo && setEtapa({ tipo: "confirmar", info }));
+    void api.uninstallInfo(game.id).then((info) => {
+      if (!vivo) return;
+      setEtapa({ tipo: "confirmar", info });
+      if (info.deleteFolder?.allowed) void api.folderSize(game.id).then((t) => vivo && setTamanho(t));
+    });
     return () => {
       vivo = false;
     };
@@ -67,6 +78,22 @@ export function UninstallDialog({ game, onFechar, onAviso, onEditar }: Props) {
     }
   }
 
+  async function apagarPasta(info: UninstallInfo, deVez: boolean) {
+    setEtapa({ tipo: "apagando" });
+    const r = deVez
+      ? await api.deleteGameFolder(game.id, info.folder, nomeDigitado)
+      : await api.trashGameFolder(game.id, info.folder);
+    if (r.status === "removido") {
+      setEtapa({ tipo: "sumiu", sobrouPasta: false, pasta: info.folder, destino: deVez ? "apagada" : "lixeira" });
+    } else if (r.status === "lixeiraRecusou") {
+      setNomeDigitado("");
+      setEtapa({ tipo: "recusou", info, motivo: r.error });
+    } else {
+      onAviso(r.error, true);
+      onFechar();
+    }
+  }
+
   async function concluir() {
     if (etapa.tipo !== "sumiu") return;
     if (tirarDoCovil) {
@@ -78,9 +105,15 @@ export function UninstallDialog({ game, onFechar, onAviso, onEditar }: Props) {
     onFechar();
   }
 
-  // Enquanto o desinstalador roda, o diálogo fica (a pergunta do fim depende dele).
+  // Enquanto o desinstalador roda (ou a pasta sai), o diálogo fica: a pergunta do fim depende dele.
   const fechar =
-    etapa.tipo === "sumiu" ? () => void concluir() : etapa.tipo === "rodando" ? () => undefined : onFechar;
+    etapa.tipo === "sumiu"
+      ? () => void concluir()
+      : etapa.tipo === "rodando" || etapa.tipo === "apagando"
+        ? () => undefined
+        : onFechar;
+
+  const nomeBate = nomeDigitado.trim().toLocaleLowerCase("pt-BR") === game.name.trim().toLocaleLowerCase("pt-BR");
 
   function pararDeEsperar() {
     onAviso(`O Covil parou de acompanhar. Se ${game.name} sumir do PC, remove da biblioteca pelo menu do jogo.`);
@@ -140,14 +173,65 @@ export function UninstallDialog({ game, onFechar, onAviso, onEditar }: Props) {
           </>
         )}
 
-        {etapa.tipo === "confirmar" && !etapa.info.store && !etapa.info.uninstaller && (
+        {etapa.tipo === "confirmar" && etapa.info.deleteFolder?.allowed === true && (
           <>
             <p>
-              Não achei o desinstalador de <strong>{game.name}</strong> na pasta do jogo
-              (algo como <code>unins000.exe</code> ou <code>Uninstall.exe</code>).
+              <strong>{game.name}</strong> não tem desinstalador. O Covil manda a <strong>pasta inteira do jogo</strong>{" "}
+              para a Lixeira, com tudo que tiver dentro (saves guardados ali vão junto).
             </p>
+            <dl className="desinstalar-dados">
+              <dt>Pasta</dt>
+              <dd title={etapa.info.folder}>{etapa.info.folder}</dd>
+              <dt>Tamanho</dt>
+              <dd>
+                {tamanho === undefined ? "Medindo…" : tamanho === null ? "Não deu pra medir" : formatarTamanho(tamanho)}
+              </dd>
+            </dl>
             <p className="dica">
-              Se ele estiver em outro lugar, escolhe em Editar. Para só tirar o jogo da lista, use Remover da biblioteca.
+              Tem desinstalador em outro lugar?{" "}
+              <button type="button" className="btn link" onClick={onEditar}>
+                Escolher em Editar
+              </button>
+            </p>
+            <label className="caixa">
+              <input type="checkbox" checked={entendi} onChange={(e) => setEntendi(e.target.checked)} />
+              Entendo que a pasta vai para a Lixeira
+            </label>
+            {etapa.info.running && (
+              <p className="desinstalar-alerta" role="alert">
+                {game.name} tá aberto. Fecha o jogo antes de desinstalar.
+              </p>
+            )}
+            <div className="rodape">
+              <span className="espaco" />
+              <button type="button" className="btn" onClick={onFechar} autoFocus>
+                Cancelar
+              </button>
+              <button
+                type="button"
+                className="btn perigo-cheio"
+                disabled={!entendi || etapa.info.running || tamanho === undefined}
+                onClick={() => void apagarPasta(etapa.info, false)}
+              >
+                Mandar para a Lixeira
+              </button>
+            </div>
+          </>
+        )}
+
+        {etapa.tipo === "confirmar" && etapa.info.deleteFolder?.allowed === false && (
+          <>
+            <p>
+              <strong>{game.name}</strong> não tem desinstalador, e essa pasta o Covil não apaga.
+            </p>
+            <p className="desinstalar-alerta">{etapa.info.deleteFolder.reason}</p>
+            <dl className="desinstalar-dados">
+              <dt>Pasta</dt>
+              <dd title={etapa.info.folder}>{etapa.info.folder}</dd>
+            </dl>
+            <p className="dica">
+              Se o desinstalador estiver em outro lugar, escolhe em Editar. Para só tirar o jogo da lista, use Remover
+              da biblioteca.
             </p>
             <div className="rodape">
               <span className="espaco" />
@@ -156,6 +240,52 @@ export function UninstallDialog({ game, onFechar, onAviso, onEditar }: Props) {
               </button>
               <button type="button" className="btn primario" onClick={onEditar}>
                 Escolher em Editar
+              </button>
+            </div>
+          </>
+        )}
+
+        {etapa.tipo === "apagando" && (
+          <div className="desinstalar-esperando" role="status">
+            <Arco largura={48} respirando />
+            <span>Tirando a pasta de {game.name}…</span>
+          </div>
+        )}
+
+        {etapa.tipo === "recusou" && (
+          <>
+            <p className="desinstalar-alerta" role="alert">
+              {etapa.motivo}
+            </p>
+            <p>
+              Dá para <strong>apagar de vez</strong>, mas aí <strong>não tem como recuperar</strong>.
+            </p>
+            <dl className="desinstalar-dados">
+              <dt>Pasta</dt>
+              <dd title={etapa.info.folder}>{etapa.info.folder}</dd>
+              {typeof tamanho === "number" && (
+                <>
+                  <dt>Tamanho</dt>
+                  <dd>{formatarTamanho(tamanho)}</dd>
+                </>
+              )}
+            </dl>
+            <label className="campo">
+              <span>Para confirmar, digita o nome do jogo: {game.name}</span>
+              <input value={nomeDigitado} onChange={(e) => setNomeDigitado(e.target.value)} spellCheck={false} />
+            </label>
+            <div className="rodape">
+              <span className="espaco" />
+              <button type="button" className="btn" onClick={onFechar} autoFocus>
+                Cancelar
+              </button>
+              <button
+                type="button"
+                className="btn perigo-cheio"
+                disabled={!nomeBate}
+                onClick={() => void apagarPasta(etapa.info, true)}
+              >
+                Apagar de vez
               </button>
             </div>
           </>
@@ -243,7 +373,12 @@ export function UninstallDialog({ game, onFechar, onAviso, onEditar }: Props) {
         {etapa.tipo === "sumiu" && (
           <>
             <p>
-              <strong>{game.name}</strong> saiu do PC.
+              <strong>{game.name}</strong>{" "}
+              {etapa.destino === "lixeira"
+                ? "foi para a Lixeira. Dá para recuperar por lá enquanto não esvaziar."
+                : etapa.destino === "apagada"
+                  ? "foi apagado de vez."
+                  : "saiu do PC."}
               {etapa.sobrouPasta && " Sobraram alguns arquivos na pasta do jogo (saves ou configurações)."}
             </p>
             {etapa.sobrouPasta && <p className="dica">{etapa.pasta}</p>}

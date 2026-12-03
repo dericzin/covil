@@ -28,6 +28,9 @@ const api: LauncherApi = {
   uninstallInfo: (id) => ipcRenderer.invoke("uninstall:info", id),
   uninstall: (id, silent) => ipcRenderer.invoke("uninstall:run", id, silent),
   stopUninstall: (id) => ipcRenderer.invoke("uninstall:stop", id),
+  folderSize: (id) => ipcRenderer.invoke("uninstall:folder-size", id),
+  trashGameFolder: (id, folder) => ipcRenderer.invoke("uninstall:trash-folder", id, folder),
+  deleteGameFolder: (id, folder, typedName) => ipcRenderer.invoke("uninstall:delete-folder", id, folder, typedName),
   onLibraryChanged: (cb) => {
     const fn = (_e: unknown, games: Game[]) => cb(games);
     ipcRenderer.on("library-changed", fn);

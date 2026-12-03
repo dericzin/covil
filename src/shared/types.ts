@@ -60,7 +60,15 @@ export interface UninstallInfo {
   running: boolean;
   /** Jogo de loja (Steam, Riot, Epic): quem desinstala é a loja. Ganha do `uninstaller`. */
   store: StoreUninstall | null;
+  /** Sem loja nem desinstalador: dá para apagar a `folder`? Se não, o motivo. */
+  deleteFolder: { allowed: true } | { allowed: false; reason: string } | null;
 }
+
+export type DeleteFolderResult =
+  | { status: "removido" }
+  /** A Lixeira não aceitou: só apaga de vez com uma segunda confirmação. */
+  | { status: "lixeiraRecusou"; error: string }
+  | { status: "erro"; error: string };
 
 /** Desinstalação pela loja (ver src/shared/store-uninstall-rules.ts). */
 export interface StoreUninstall {
@@ -240,6 +248,12 @@ export interface LauncherApi {
   uninstall(id: string, silent: boolean): Promise<UninstallResult>;
   /** Para de esperar a desinstalação ("Cancelei na Steam"). */
   stopUninstall(id: string): Promise<void>;
+  // Jogo sem desinstalador: apagar a pasta dele
+  folderSize(id: string): Promise<number | null>;
+  /** Manda a pasta para a Lixeira. `folder` é a que a tela mostrou. */
+  trashGameFolder(id: string, folder: string): Promise<DeleteFolderResult>;
+  /** Apaga de vez; só depois de a Lixeira recusar, com o nome do jogo digitado. */
+  deleteGameFolder(id: string, folder: string, typedName: string): Promise<DeleteFolderResult>;
   onLibraryChanged(cb: (games: Game[]) => void): () => void;
   // Varredura do computador
   listDrives(): Promise<DriveInfo[]>;

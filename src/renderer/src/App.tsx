@@ -60,7 +60,7 @@ function letraDe(nome: string): string {
   return c >= "A" && c <= "Z" ? c : "#";
 }
 
-/** Tem como desinstalar: desinstalador na pasta ou jogo de loja (Steam, Riot, Epic). */
+/** Desinstala pelo desinstalador ou pela loja; sem nenhum, a pasta vai para a Lixeira. */
 function temDesinstalador(g: Game): boolean {
   return !!g.uninstallerPath || !!g.launchVia;
 }
@@ -547,19 +547,19 @@ export function App() {
             <button
               role="menuitem"
               className="perigo"
-              disabled={!temDesinstalador(contexto.game) || rodando.includes(contexto.game.id)}
+              disabled={rodando.includes(contexto.game.id)}
               title={
                 !temDesinstalador(contexto.game)
-                  ? "Não achei o desinstalador na pasta do jogo. Dá para escolher em Editar."
+                  ? "Sem desinstalador: manda a pasta do jogo para a Lixeira"
                   : "Roda o desinstalador do jogo e apaga os arquivos do PC"
               }
               onClick={() => setDesinstalando(contexto.game.id)}
             >
               Desinstalar…
-              {!temDesinstalador(contexto.game) ? (
-                <small>Sem desinstalador na pasta do jogo</small>
-              ) : rodando.includes(contexto.game.id) ? (
+              {rodando.includes(contexto.game.id) ? (
                 <small>Fecha o jogo antes</small>
+              ) : !temDesinstalador(contexto.game) ? (
+                <small>Manda a pasta para a Lixeira</small>
               ) : null}
             </button>
           </li>

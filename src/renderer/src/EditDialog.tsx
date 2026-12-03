@@ -266,10 +266,10 @@ export function EditDialog({ game, rodando, onFechar, onRemover, onDesinstalar, 
             <div>
               <strong>Desinstalar</strong>
               <small>
-                {!des.trim() && !loja
-                  ? "Sem desinstalador: acha ou escolhe um acima."
-                  : rodando
-                    ? "Fecha o jogo antes de desinstalar."
+                {rodando
+                  ? "Fecha o jogo antes de desinstalar."
+                  : !des.trim() && !loja
+                    ? "Sem desinstalador: a pasta do jogo vai para a Lixeira."
                     : loja
                       ? `Pede para a loja (${loja.label}) apagar os arquivos do PC.`
                       : "Roda o desinstalador do jogo e apaga os arquivos do PC."}
@@ -278,7 +278,7 @@ export function EditDialog({ game, rodando, onFechar, onRemover, onDesinstalar, 
             <button
               type="button"
               className="btn perigo"
-              disabled={(!des.trim() && !loja) || rodando}
+              disabled={rodando}
               onClick={() => void desinstalar()}
             >
               Desinstalar…
