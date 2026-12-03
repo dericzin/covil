@@ -121,6 +121,17 @@ O Electron já traz o que o app precisa: abrir processos, extrair ícones de
   segue a cópia e confere se o `.exe` do jogo sumiu; sumiu, pergunta se tira
   da biblioteca (marcado). Se o jogo ficou, avisa e não mexe em nada.
 - **Remover da biblioteca:** só tira da lista; os arquivos ficam no PC.
+- **Abrir com o Windows** (Configurações → Inicialização): "Abrir o Covil
+  quando o Windows iniciar" (desligado por padrão) e "Começar minimizado"
+  (ligado quando o primeiro liga). Grava o valor `Covil` em
+  `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` apontando para o
+  `Covil.exe` instalado, com `--escondido` no modo minimizado: a janela vai
+  direto para a barra de tarefas, sem roubar o foco. Os interruptores leem o
+  registro na hora, então desativar pelo Gerenciador de Tarefas aparece como
+  desligado (com aviso). A atualização reinstala na mesma pasta e a entrada
+  continua valendo; o desinstalador apaga a entrada (`build/installer.nsh`).
+  No `npm run dev` os interruptores ficam travados, para não registrar o
+  `electron.exe` de desenvolvimento.
 
 Os dados ficam em `%APPDATA%\Covil\`: `library.json` com a biblioteca, `recusados.json` com as pastas
 escondidas na varredura, `config.json` com as configurações (chave da SteamGridDB, capa ao adicionar) e `covers\` com as capas e
@@ -200,6 +211,20 @@ Covil instalado), sirva a pasta da mais nova por HTTP e abra a mais velha com
 aberto, a cópia de teste atualiza mas não reabre (ela entrega a vez para a
 janela que já está aberta).
 
+> O instalador guarda uma cópia de si em `%LOCALAPPDATA%\covil-updater\installer.exe`
+> (pelo `name` do `package.json`, não pelo `appId`): instalar uma cópia de teste
+> sobrescreve a do Covil de verdade. Não quebra nada (a atualização diferencial
+> só baixa mais), mas dá para devolver copiando o `Covil-Setup-X.exe` da versão
+> instalada para lá.
+
+**Testar "Abrir com o Windows":** com o instalador de teste acima, abra a cópia
+com `$env:COVIL_DADOS` apontando para uma pasta de teste (senão ela usa a
+biblioteca e a trava de instância única do Covil de verdade). Confira o valor
+com `reg query HKCU\Software\Microsoft\Windows\CurrentVersion\Run /v Covil`;
+`CovilTeste.exe --escondido` simula a abertura pelo Windows. A cópia de teste
+grava com o mesmo nome (`Covil`), então desligue o interruptor ou desinstale
+a cópia antes de terminar.
+
 ## Outros comandos
 
 ```powershell
@@ -216,12 +241,13 @@ npm start          # abre a versão compilada
 src/main/       processo principal: janela, IPC, biblioteca (store.ts),
                 escaneamento (scanner.ts), varredura do PC (full-scan*.ts, num
                 worker_thread), abrir e acompanhar jogos (launcher.ts), achar
-                o launcher da loja (launcher-detect.ts), capas (covers.ts) e
-                configurações (settings.ts)
+                o launcher da loja (launcher-detect.ts), capas (covers.ts),
+                configurações (settings.ts) e abrir com o Windows (startup.ts)
 src/preload/    ponte segura entre a janela e o processo principal
 src/renderer/   interface em React (grade, editar, escanear)
 src/shared/     tipos e regras puras (scan-rules.ts, full-scan-rules.ts, launcher-rules.ts,
-                cover-rules.ts, format.ts), testadas em tests/
+                cover-rules.ts, startup-rules.ts, format.ts), testadas em tests/
+build/installer.nsh  trecho do instalador NSIS: o desinstalador apaga a entrada de inicialização
 ```
 
 ## Limitações conhecidas

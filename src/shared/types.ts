@@ -149,6 +149,19 @@ export interface Settings {
   autoCover: boolean;
 }
 
+/** "Abrir o Covil quando o Windows iniciar", lido do registro do Windows. */
+export interface StartupState {
+  /** false no `npm run dev` (apontaria para o electron.exe de desenvolvimento). */
+  disponivel: boolean;
+  ligado: boolean;
+  /** O atalho abre o Covil minimizado na barra de tarefas. */
+  minimizado: boolean;
+  /** A entrada existe, mas foi desativada no Gerenciador de Tarefas. */
+  desativadoNoWindows: boolean;
+  /** Há uma entrada do Covil apontando para outra pasta (instalação antiga). */
+  outroCaminho: boolean;
+}
+
 export interface LauncherApi {
   listGames(): Promise<Game[]>;
   runningGames(): Promise<string[]>;
@@ -193,6 +206,8 @@ export interface LauncherApi {
   setAutoCover(on: boolean): Promise<void>;
   /** Capas aplicadas sozinhas ao adicionar jogos (nomes dos jogos). */
   onAutoCovers(cb: (names: string[]) => void): () => void;
+  getStartup(): Promise<StartupState>;
+  setStartup(on: boolean, minimized: boolean): Promise<StartupState>;
   // Atualização do Covil
   updateState(): Promise<UpdateState>;
   onUpdateState(cb: (s: UpdateState) => void): () => void;

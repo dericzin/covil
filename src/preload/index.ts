@@ -58,6 +58,8 @@ const api: LauncherApi = {
     ipcRenderer.on("covers:auto", fn);
     return () => ipcRenderer.removeListener("covers:auto", fn);
   },
+  getStartup: () => ipcRenderer.invoke("startup:get"),
+  setStartup: (on, minimized) => ipcRenderer.invoke("startup:set", on, minimized),
   updateState: () => ipcRenderer.invoke("update:get"),
   onUpdateState: (cb) => {
     const fn = (_e: unknown, s: UpdateState) => cb(s);

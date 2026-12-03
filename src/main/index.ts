@@ -26,6 +26,8 @@ import {
 } from "./covers.ts";
 import { capaAoAdicionar, chaveSteamGridDb, gravarCapaAoAdicionar, gravarChaveSteamGridDb } from "./settings.ts";
 import { chaveSteamGridDbValida } from "../shared/cover-rules.ts";
+import { gravarInicializacao, lerInicializacao } from "./startup.ts";
+import { abertoEscondido } from "../shared/startup-rules.ts";
 import icone from "../../build/icon.ico?asset";
 
 app.setName("Covil");
@@ -51,8 +53,11 @@ protocol.registerSchemesAsPrivileged([
 
 let janela: BrowserWindow | null = null;
 
-function criarJanela(): void {
+function criarJanela(escondido = false): void {
   janela = new BrowserWindow({
+    // Aberto pelo Windows com "Começar minimizado": nasce escondido e vai
+    // direto para a barra de tarefas, sem roubar o foco.
+    show: !escondido,
     width: 1280,
     height: 800,
     minWidth: 760,
@@ -79,6 +84,17 @@ function criarJanela(): void {
     void janela.loadURL(process.env.ELECTRON_RENDERER_URL);
   } else {
     void janela.loadFile(path.join(__dirname, "../renderer/index.html"));
+  }
+  if (escondido) {
+    const j = janela;
+    // minimize() numa janela escondida usa SW_SHOWMINIMIZED, que rouba o foco.
+    // Mostra sem ativar (transparente, para não piscar) e aí minimiza.
+    j.once("ready-to-show", () => {
+      j.setOpacity(0);
+      j.showInactive();
+      j.minimize();
+      j.setOpacity(1);
+    });
   }
   janela.on("closed", () => (janela = null));
 }
@@ -244,6 +260,11 @@ function registrarIpc(): void {
     if (r.ok) gravarChaveSteamGridDb(k);
     return r;
   });
+
+  ipcMain.handle("startup:get", () => lerInicializacao());
+  ipcMain.handle("startup:set", (_e, ligado: unknown, minimizado: unknown) =>
+    gravarInicializacao(ligado === true, minimizado !== false),
+  );
 
   ipcMain.handle("shell:open-external", (_e, url: unknown) => {
     if (typeof url === "string" && /^https:\/\/(www\.)?steamgriddb\.com\//i.test(url)) void shell.openExternal(url);
@@ -487,7 +508,7 @@ if (!app.requestSingleInstanceLock()) {
       },
       terminou: (nomes) => janela?.webContents.send("covers:auto", nomes),
     });
-    criarJanela();
+    criarJanela(abertoEscondido(process.argv));
     setTimeout(() => {
       conferirLaunchers();
       procurarDesinstaladoresQueFaltam();

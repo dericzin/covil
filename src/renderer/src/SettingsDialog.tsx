@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { LINK_CHAVE_STEAMGRIDDB } from "../../shared/cover-rules.ts";
+import type { StartupState } from "../../shared/types.ts";
 import { Modal } from "./Modal.tsx";
 
 const api = window.launcher;
@@ -129,6 +130,8 @@ export function SettingsDialog({ onFechar, onAviso, semCapa, buscandoCapas, onBu
           {erro && <p className="erro">{erro}</p>}
         </section>
 
+        <Inicializacao onAviso={onAviso} />
+
         <div className="rodape">
           <span className="espaco" />
           <button type="button" className="btn" onClick={onFechar}>
@@ -137,5 +140,86 @@ export function SettingsDialog({ onFechar, onAviso, semCapa, buscandoCapas, onBu
         </div>
       </div>
     </Modal>
+  );
+}
+
+/** "Abrir o Covil quando o Windows iniciar": o estado vem sempre do registro do Windows. */
+function Inicializacao({ onAviso }: { onAviso: (texto: string, erro?: boolean) => void }) {
+  const [estado, setEstado] = useState<StartupState | null>(null);
+  const [gravando, setGravando] = useState(false);
+
+  useEffect(() => {
+    void api.getStartup().then(setEstado);
+  }, []);
+
+  async function gravar(ligado: boolean, minimizado: boolean) {
+    setGravando(true);
+    try {
+      const novo = await api.setStartup(ligado, minimizado);
+      setEstado(novo);
+      if (novo.ligado !== ligado || (ligado && novo.minimizado !== minimizado)) {
+        onAviso("O Windows não aceitou a mudança. Tenta de novo.", true);
+      }
+    } finally {
+      setGravando(false);
+    }
+  }
+
+  const disponivel = !!estado?.disponivel;
+  const ligado = !!estado?.ligado;
+  // Desligado, "Começar minimizado" mostra o padrão de quando ligar: minimizado.
+  const minimizado = ligado ? !!estado?.minimizado : true;
+
+  let detalhe: string;
+  if (!estado) detalhe = "Conferindo…";
+  else if (!disponivel) detalhe = "Só funciona no Covil instalado. No modo de desenvolvimento ficaria apontando para o Electron de teste.";
+  else if (estado.desativadoNoWindows) detalhe = "Foi desativado no Gerenciador de Tarefas. Liga aqui para voltar.";
+  else if (estado.outroCaminho && !ligado) detalhe = "Tem um atalho de outra instalação do Covil. Liga aqui para apontar para esta.";
+  else detalhe = ligado ? "O Covil abre sozinho quando você entra no Windows." : "Fica fechado até você abrir.";
+
+  return (
+    <section>
+      <h3>Inicialização</h3>
+      <div className="config-linha">
+        <div>
+          <strong id="ini-ligado">Abrir o Covil quando o Windows iniciar</strong>
+          <small>{detalhe}</small>
+        </div>
+        <Interruptor
+          rotulo="ini-ligado"
+          ligado={ligado}
+          desabilitado={!disponivel || gravando}
+          onMudar={(v) => void gravar(v, minimizado)}
+        />
+      </div>
+      <div className={`config-linha dependente${ligado ? "" : " apagada"}`}>
+        <div>
+          <strong id="ini-minimizado">Começar minimizado</strong>
+          <small>Abre na barra de tarefas, sem roubar a tela.</small>
+        </div>
+        <Interruptor
+          rotulo="ini-minimizado"
+          ligado={minimizado}
+          desabilitado={!disponivel || !ligado || gravando}
+          onMudar={(v) => void gravar(true, v)}
+        />
+      </div>
+    </section>
+  );
+}
+
+function Interruptor(props: { rotulo: string; ligado: boolean; desabilitado: boolean; onMudar: (v: boolean) => void }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={props.ligado}
+      aria-labelledby={props.rotulo}
+      className={`interruptor${props.ligado ? " ligado" : ""}`}
+      disabled={props.desabilitado}
+      onClick={() => props.onMudar(!props.ligado)}
+    >
+      <span />
+    </button>
   );
 }
