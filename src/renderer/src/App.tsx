@@ -57,6 +57,11 @@ function letraDe(nome: string): string {
   return c >= "A" && c <= "Z" ? c : "#";
 }
 
+/** Tem como desinstalar: desinstalador na pasta ou jogo de loja (Steam, Riot, Epic). */
+function temDesinstalador(g: Game): boolean {
+  return !!g.uninstallerPath || !!g.launchVia;
+}
+
 function lerVisao(): Visao {
   return localStorage.getItem("visao") === "lista" ? "lista" : "grade";
 }
@@ -481,16 +486,16 @@ export function App() {
             <button
               role="menuitem"
               className="perigo"
-              disabled={!contexto.game.uninstallerPath || rodando.includes(contexto.game.id)}
+              disabled={!temDesinstalador(contexto.game) || rodando.includes(contexto.game.id)}
               title={
-                !contexto.game.uninstallerPath
+                !temDesinstalador(contexto.game)
                   ? "Não achei o desinstalador na pasta do jogo. Dá para escolher em Editar."
                   : "Roda o desinstalador do jogo e apaga os arquivos do PC"
               }
               onClick={() => setDesinstalando(contexto.game.id)}
             >
               Desinstalar…
-              {!contexto.game.uninstallerPath ? (
+              {!temDesinstalador(contexto.game) ? (
                 <small>Sem desinstalador na pasta do jogo</small>
               ) : rodando.includes(contexto.game.id) ? (
                 <small>Fecha o jogo antes</small>

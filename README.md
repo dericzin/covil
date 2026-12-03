@@ -120,6 +120,15 @@ O Electron já traz o que o app precisa: abrir processos, extrair ícones de
   Como o Inno se copia para `%TEMP%\_iu*.tmp` e o `.exe` sai na hora, o Covil
   segue a cópia e confere se o `.exe` do jogo sumiu; sumiu, pergunta se tira
   da biblioteca (marcado). Se o jogo ficou, avisa e não mexe em nada.
+- **Jogos de loja** (Steam, Riot, Epic) não trazem desinstalador: quem desinstala
+  é a loja. Na Steam, o Covil acha o appid pelo `appmanifest_<appid>.acf` cujo
+  `installdir` é a pasta em `steamappscommon` (bibliotecas de outros discos vêm
+  do `libraryfolders.vdf`), abre `steam://uninstall/<appid>` e espera o
+  appmanifest ou o `.exe` sumir; "Cancelei na Steam" encerra a espera. No Riot,
+  chama `RiotClientServices.exe --uninstall-product=X --uninstall-patchline=Y`
+  (o mesmo de "Programas instalados"). Na Epic não há endereço confiável: o Covil
+  abre o launcher e explica o caminho. Sem a loja instalada, vale o desinstalador
+  da pasta.
 - **Remover da biblioteca:** só tira da lista; os arquivos ficam no PC.
 - **Abrir com o Windows** (Configurações → Inicialização): "Abrir o Covil
   quando o Windows iniciar" (desligado por padrão) e "Começar minimizado"

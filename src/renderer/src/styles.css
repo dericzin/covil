@@ -1908,3 +1908,12 @@ code {
 .config-linha.apagada small {
   opacity: 0.55;
 }
+
+.desinstalador-loja {
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: var(--painel-2);
+  border: 1px solid var(--borda);
+  color: var(--ciano);
+  font-weight: 600;
+}

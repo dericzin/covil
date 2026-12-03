@@ -2,14 +2,24 @@ import { app, BrowserWindow, dialog, ipcMain, net, protocol, shell } from "elect
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import type { CoverBatchEvent, Game, GamePatch, NewGame, Settings, UninstallInfo, UninstallResult } from "../shared/types.ts";
+import type { CoverBatchEvent, Game, GamePatch, NewGame, Settings, StoreUninstall, UninstallInfo, UninstallResult } from "../shared/types.ts";
 import { argumentosSilenciosos, pastaDoJogo, tipoDeDesinstalador } from "../shared/uninstall-rules.ts";
 import * as store from "./store.ts";
 import { escanear } from "./scanner.ts";
 import { encerrarAcompanhamento, jogar, jogoAberto, nomesDosProcessos, rodando } from "./launcher.ts";
 import { acharDesinstalador } from "./uninstall-finder.ts";
 import { detectarLauncher } from "./launcher-detect.ts";
-import { abrirDesinstalador, acompanharDesinstalacao, comTrava, desinstalando } from "./uninstaller.ts";
+import {
+  abrirDesinstalador,
+  acompanharDesinstalacao,
+  acompanharLoja,
+  comTrava,
+  desinstalando,
+  deveParar,
+  pedirParada,
+} from "./uninstaller.ts";
+import { desinstalacaoPelaLoja } from "./store-uninstall.ts";
+import { NOME_DO_LAUNCHER } from "../shared/launcher-rules.ts";
 import { cancelarVarredura, iniciarVarredura, listarDiscos } from "./full-scan-main.ts";
 import { migrarPastaAntiga } from "./migracao.ts";
 import { baixarAtualizacao, estadoDaAtualizacao, iniciarAtualizador, instalarAtualizacao } from "./updater.ts";
@@ -338,6 +348,10 @@ function registrarIpc(): void {
     return comTrava(id, async () => {
       const game = store.obter(id);
       const info = await infoDeDesinstalacao(game);
+      if (info.store) {
+        if (info.running) return { status: "erro", error: "O jogo tá aberto. Fecha ele antes de desinstalar." };
+        return desinstalarPelaLoja(game, info.store);
+      }
       if (!info.uninstaller) {
         return { status: "erro", error: "Não achei o desinstalador desse jogo. Escolhe um em Editar." };
       }
@@ -366,6 +380,9 @@ function registrarIpc(): void {
       }
     });
   });
+
+  // "Cancelei na Steam": para de esperar a loja (ou o desinstalador).
+  ipcMain.handle("uninstall:stop", (_e, id: string) => pedirParada(id));
 
   ipcMain.handle("games:launch", async (_e, id: string) => {
     if (desinstalando(id)) return { ok: false, error: "Esse jogo tá sendo desinstalado." };
@@ -416,13 +433,37 @@ async function infoDeDesinstalacao(game: Game): Promise<UninstallInfo> {
     }
     des = achado;
   }
-  const folder = pastaDoJogo(game.exePath, des);
+  // Jogo de loja (Steam, Riot, Epic): quem desinstala é a loja.
+  const loja = await desinstalacaoPelaLoja(game.exePath);
+  const folder = loja?.folder ?? pastaDoJogo(game.exePath, des);
   return {
     uninstaller: des,
+    store: loja,
     folder,
     silentAvailable: !!des && argumentosSilenciosos(tipoDeDesinstalador(des)) !== null,
     running: await jogoAberto(game, folder),
   };
+}
+
+/** Chama a loja (Steam, Riot ou Epic) e espera o jogo sair do PC. */
+async function desinstalarPelaLoja(game: Game, loja: StoreUninstall): Promise<UninstallResult> {
+  const nome = NOME_DO_LAUNCHER[loja.kind];
+  try {
+    if (loja.kind === "steam") await shell.openExternal(loja.target);
+    else if (loja.kind === "riot") await abrirDesinstalador(loja.target, loja.args, false);
+    else {
+      const erro = await shell.openPath(loja.target);
+      if (erro) throw new Error(erro);
+    }
+  } catch {
+    return { status: "erro", error: `Não deu pra chamar a ${nome}. Ela tá instalada?` };
+  }
+  return acompanharLoja({
+    exePath: game.exePath,
+    pasta: loja.folder,
+    marcador: loja.marker,
+    parar: () => deveParar(game.id),
+  });
 }
 
 /** Bibliotecas de antes do "Desinstalar": procura o desinstalador de cada jogo uma vez. */

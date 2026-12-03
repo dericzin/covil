@@ -11,6 +11,7 @@ import os from "node:os";
 import path from "node:path";
 import { desinstaladorRodando } from "../shared/uninstall-rules.ts";
 import { aspasPS } from "../shared/powershell.ts";
+import { jogoSumiu } from "../shared/store-uninstall-rules.ts";
 
 const INTERVALO_MS = 1500;
 /** Quantas olhadas seguidas sem desinstalador rodando até concluir que ele fechou. */
@@ -37,6 +38,44 @@ export interface Acompanhamento {
 }
 
 const esperarDeVerdade = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+/** A loja não demora tanto: se o jogo não saiu nesse tempo, o usuário cancelou. */
+const LIMITE_DA_LOJA_MS = 30 * 60 * 1000;
+
+export interface AcompanhamentoDaLoja {
+  exePath: string;
+  pasta: string;
+  /** Some quando a loja desinstala (appmanifest da Steam), ou null. */
+  marcador: string | null;
+  /** O usuário disse que cancelou na loja. */
+  parar: () => boolean;
+  existe?: (p: string) => boolean;
+  esperar?: (ms: number) => Promise<void>;
+  agora?: () => number;
+}
+
+/**
+ * Jogo de loja: não há processo para seguir (a Steam já está aberta e mostra a
+ * confirmação dela). O jogo saiu quando o .exe ou o appmanifest some; até lá,
+ * espera, até o usuário dizer que cancelou ou passar o limite.
+ */
+export async function acompanharLoja(a: AcompanhamentoDaLoja): Promise<FimDaDesinstalacao> {
+  const existe = a.existe ?? fs.existsSync;
+  const esperar = a.esperar ?? esperarDeVerdade;
+  const agora = a.agora ?? Date.now;
+  const inicio = agora();
+  while (agora() - inicio < LIMITE_DA_LOJA_MS) {
+    if (jogoSumiu(a.exePath, a.marcador, existe)) {
+      // A loja apaga a pasta logo depois do manifesto: dá um tempo.
+      const fim = agora() + ESPERA_DA_PASTA_MS;
+      while (existe(a.pasta) && agora() < fim) await esperar(INTERVALO_MS);
+      return { status: "removido", sobrouPasta: existe(a.pasta) };
+    }
+    if (a.parar()) break;
+    await esperar(INTERVALO_MS);
+  }
+  return { status: "continua", cancelouAdmin: false };
+}
 
 /** Espera o desinstalador terminar e diz se o jogo sumiu. Testada com processos falsos. */
 export async function acompanharDesinstalacao(a: Acompanhamento): Promise<FimDaDesinstalacao> {
@@ -72,15 +111,19 @@ export async function acompanharDesinstalacao(a: Acompanhamento): Promise<FimDaD
  * administrador, o Windows mostra o UAC sozinho. Pasta de trabalho = a do
  * desinstalador. Rejeita se nem deu para abrir.
  */
-export function abrirDesinstalador(desinstalador: string, args: string[]): Promise<{ cancelouAdmin: boolean }> {
+export function abrirDesinstalador(
+  desinstalador: string,
+  args: string[],
+  aguardar = true,
+): Promise<{ cancelouAdmin: boolean }> {
   const cwd = path.dirname(desinstalador);
   const partes = [
     "$ErrorActionPreference = 'Stop';",
     "Start-Process",
     `-FilePath ${aspasPS(desinstalador)}`,
     `-WorkingDirectory ${aspasPS(cwd)}`,
-    "-Wait",
   ];
+  if (aguardar) partes.push("-Wait");
   if (args.length) partes.push(`-ArgumentList ${args.map(aspasPS).join(",")}`);
   return new Promise((resolve, reject) => {
     let erro = "";
@@ -103,6 +146,16 @@ export function abrirDesinstalador(desinstalador: string, args: string[]): Promi
 }
 
 const emAndamento = new Set<string>();
+const paradas = new Set<string>();
+
+/** O usuário disse que cancelou na loja (ou não quer mais esperar). */
+export function pedirParada(id: string): void {
+  if (emAndamento.has(id)) paradas.add(id);
+}
+
+export function deveParar(id: string): boolean {
+  return paradas.has(id);
+}
 
 export function desinstalando(id: string): boolean {
   return emAndamento.has(id);
@@ -111,9 +164,11 @@ export function desinstalando(id: string): boolean {
 /** Marca o jogo como "desinstalando" enquanto a promessa corre. */
 export async function comTrava<T>(id: string, fn: () => Promise<T>): Promise<T> {
   emAndamento.add(id);
+  paradas.delete(id);
   try {
     return await fn();
   } finally {
     emAndamento.delete(id);
+    paradas.delete(id);
   }
 }

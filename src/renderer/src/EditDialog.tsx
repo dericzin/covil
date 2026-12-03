@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { Game, LaunchVia } from "../../shared/types.ts";
+import type { Game, LaunchVia, StoreUninstall } from "../../shared/types.ts";
 import { descreverLaunchVia, NOME_DO_LAUNCHER } from "../../shared/launcher-rules.ts";
 import { formatarTempoDeJogo } from "../../shared/format.ts";
 import { Capa } from "./GameCard.tsx";
@@ -33,6 +33,16 @@ export function EditDialog({ game, rodando, onFechar, onRemover, onDesinstalar, 
   const [desMexido, setDesMexido] = useState(false);
   const [procurando, setProcurando] = useState(false);
   const [salvando, setSalvando] = useState(false);
+  /** Jogo de loja (Steam, Riot, Epic): o desinstalador é a loja. */
+  const [loja, setLoja] = useState<StoreUninstall | null>(null);
+
+  useEffect(() => {
+    let vivo = true;
+    void api.uninstallInfo(game.id).then((i) => vivo && setLoja(i.store));
+    return () => {
+      vivo = false;
+    };
+  }, [game.id, game.exePath]);
   /** Launcher que o .exe precisa (Riot Client...), conferido a cada troca de .exe. */
   const [via, setVia] = useState<LaunchVia | null>(game.launchVia ?? null);
   const [usarLauncher, setUsarLauncher] = useState(game.launchVia !== null);
@@ -218,6 +228,17 @@ export function EditDialog({ game, rodando, onFechar, onRemover, onDesinstalar, 
             </div>
           )}
 
+          {loja ? (
+            <div className="campo">
+              <span>Desinstalador</span>
+              <div className="desinstalador-loja">{loja.label}</div>
+              <small>
+                {loja.kind === "epic"
+                  ? "Jogo da Epic: desinstala pela biblioteca do Epic Games Launcher, que o Covil abre."
+                  : "Jogo de loja: quem desinstala é a própria loja, que o Covil chama em Desinstalar."}
+              </small>
+            </div>
+          ) : (
           <label className="campo">
             <span>Desinstalador</span>
             <div className="com-botao">
@@ -239,22 +260,25 @@ export function EditDialog({ game, rodando, onFechar, onRemover, onDesinstalar, 
             </div>
             <small>O que veio com o jogo, como unins000.exe ou Uninstall.exe. Usado em Desinstalar.</small>
           </label>
+          )}
 
           <div className="editar-perigo">
             <div>
               <strong>Desinstalar</strong>
               <small>
-                {!des.trim()
+                {!des.trim() && !loja
                   ? "Sem desinstalador: acha ou escolhe um acima."
                   : rodando
                     ? "Fecha o jogo antes de desinstalar."
-                    : "Roda o desinstalador do jogo e apaga os arquivos do PC."}
+                    : loja
+                      ? `Pede para a loja (${loja.label}) apagar os arquivos do PC.`
+                      : "Roda o desinstalador do jogo e apaga os arquivos do PC."}
               </small>
             </div>
             <button
               type="button"
               className="btn perigo"
-              disabled={!des.trim() || rodando}
+              disabled={(!des.trim() && !loja) || rodando}
               onClick={() => void desinstalar()}
             >
               Desinstalar…

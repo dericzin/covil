@@ -1,15 +1,28 @@
 import { useEffect, useState } from "react";
-import type { Game, UninstallInfo } from "../../shared/types.ts";
+import type { Game, StoreUninstall, UninstallInfo } from "../../shared/types.ts";
 import { formatarTempoDeJogo } from "../../shared/format.ts";
 import { Arco } from "./Icones.tsx";
 import { Modal } from "./Modal.tsx";
 
 const api = window.launcher;
 
+/** "da Steam", "no Riot Client": a loja com o artigo certo. */
+const LOJA: Record<StoreUninstall["kind"], { da: string; na: string }> = {
+  steam: { da: "da Steam", na: "na Steam" },
+  riot: { da: "do Riot Client", na: "no Riot Client" },
+  epic: { da: "da Epic Games", na: "na Epic Games" },
+};
+
+/** "Desinstalar pela Steam", "Desinstalar pelo Riot Client". */
+function botaoDaLoja(loja: StoreUninstall): string {
+  if (loja.kind === "epic") return "Abrir a Epic";
+  return loja.kind === "riot" ? "Desinstalar pelo Riot Client" : "Desinstalar pela Steam";
+}
+
 type Etapa =
   | { tipo: "carregando" }
   | { tipo: "confirmar"; info: UninstallInfo }
-  | { tipo: "rodando"; silencioso: boolean }
+  | { tipo: "rodando"; silencioso: boolean; loja: StoreUninstall | null }
   | { tipo: "sumiu"; sobrouPasta: boolean; pasta: string };
 
 interface Props {
@@ -35,8 +48,9 @@ export function UninstallDialog({ game, onFechar, onAviso, onEditar }: Props) {
   }, [game.id]);
 
   async function desinstalar(info: UninstallInfo) {
-    setEtapa({ tipo: "rodando", silencioso });
-    const r = await api.uninstall(game.id, silencioso);
+    const loja = info.store;
+    setEtapa({ tipo: "rodando", silencioso: !loja && silencioso, loja });
+    const r = await api.uninstall(game.id, !loja && silencioso);
     if (r.status === "removido") {
       setEtapa({ tipo: "sumiu", sobrouPasta: r.sobrouPasta, pasta: info.folder });
     } else if (r.status === "continua") {
@@ -83,7 +97,50 @@ export function UninstallDialog({ game, onFechar, onAviso, onEditar }: Props) {
           </div>
         )}
 
-        {etapa.tipo === "confirmar" && !etapa.info.uninstaller && (
+        {etapa.tipo === "confirmar" && etapa.info.store && (
+          <>
+            {etapa.info.store.kind === "epic" ? (
+              <p>
+                <strong>{game.name}</strong> é da Epic Games, e a Epic não deixa outro app pedir a desinstalação. O
+                Covil abre o Epic Games Launcher: na Biblioteca, clica nos três pontinhos do jogo e em{" "}
+                <strong>Desinstalar</strong>. O Covil percebe quando o jogo sair do PC.
+              </p>
+            ) : (
+              <p>
+                <strong>{game.name}</strong> veio {LOJA[etapa.info.store.kind].da}, então quem desinstala é a própria
+                loja. Vai abrir a confirmação {LOJA[etapa.info.store.kind].da} e, confirmando lá,{" "}
+                <strong>os arquivos do jogo saem do PC</strong>.
+              </p>
+            )}
+            <dl className="desinstalar-dados">
+              <dt>Pasta</dt>
+              <dd title={etapa.info.folder}>{etapa.info.folder}</dd>
+              <dt>Desinstalador</dt>
+              <dd>{etapa.info.store.label}</dd>
+            </dl>
+            {etapa.info.running && (
+              <p className="desinstalar-alerta" role="alert">
+                {game.name} tá aberto. Fecha o jogo antes de desinstalar.
+              </p>
+            )}
+            <div className="rodape">
+              <span className="espaco" />
+              <button type="button" className="btn" onClick={onFechar} autoFocus>
+                Cancelar
+              </button>
+              <button
+                type="button"
+                className={etapa.info.store.kind === "epic" ? "btn primario" : "btn perigo-cheio"}
+                disabled={etapa.info.running}
+                onClick={() => void desinstalar(etapa.info)}
+              >
+                {botaoDaLoja(etapa.info.store)}
+              </button>
+            </div>
+          </>
+        )}
+
+        {etapa.tipo === "confirmar" && !etapa.info.store && !etapa.info.uninstaller && (
           <>
             <p>
               Não achei o desinstalador de <strong>{game.name}</strong> na pasta do jogo
@@ -104,7 +161,7 @@ export function UninstallDialog({ game, onFechar, onAviso, onEditar }: Props) {
           </>
         )}
 
-        {etapa.tipo === "confirmar" && etapa.info.uninstaller && (
+        {etapa.tipo === "confirmar" && !etapa.info.store && etapa.info.uninstaller && (
           <>
             <p>
               O desinstalador do próprio jogo vai abrir e <strong>apagar os arquivos de {game.name}</strong> do PC.
@@ -144,7 +201,26 @@ export function UninstallDialog({ game, onFechar, onAviso, onEditar }: Props) {
           </>
         )}
 
-        {etapa.tipo === "rodando" && (
+        {etapa.tipo === "rodando" && etapa.loja && (
+          <>
+            <div className="desinstalar-esperando" role="status">
+              <Arco largura={48} respirando />
+              <span>
+                {etapa.loja.kind === "epic"
+                  ? `Na Epic: Biblioteca, três pontinhos de ${game.name}, Desinstalar. O Covil percebe quando o jogo sair do PC.`
+                  : `Confirma a desinstalação ${LOJA[etapa.loja.kind].na}. O Covil percebe quando o jogo sair do PC.`}
+              </span>
+            </div>
+            <div className="rodape">
+              <span className="espaco" />
+              <button type="button" className="btn" onClick={() => void api.stopUninstall(game.id)}>
+                {etapa.loja.kind === "epic" ? "Desisti" : `Cancelei ${LOJA[etapa.loja.kind].na}`}
+              </button>
+            </div>
+          </>
+        )}
+
+        {etapa.tipo === "rodando" && !etapa.loja && (
           <>
             <div className="desinstalar-esperando" role="status">
               <Arco largura={48} respirando />

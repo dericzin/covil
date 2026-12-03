@@ -18,6 +18,7 @@ const api: LauncherApi = {
   detectLauncher: (exePath, args) => ipcRenderer.invoke("launcher:detect", exePath, args),
   uninstallInfo: (id) => ipcRenderer.invoke("uninstall:info", id),
   uninstall: (id, silent) => ipcRenderer.invoke("uninstall:run", id, silent),
+  stopUninstall: (id) => ipcRenderer.invoke("uninstall:stop", id),
   onLibraryChanged: (cb) => {
     const fn = (_e: unknown, games: Game[]) => cb(games);
     ipcRenderer.on("library-changed", fn);

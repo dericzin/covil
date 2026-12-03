@@ -58,6 +58,24 @@ export interface UninstallInfo {
   silentAvailable: boolean;
   /** Jogo aberto: não dá para desinstalar agora. */
   running: boolean;
+  /** Jogo de loja (Steam, Riot, Epic): quem desinstala é a loja. Ganha do `uninstaller`. */
+  store: StoreUninstall | null;
+}
+
+/** Desinstalação pela loja (ver src/shared/store-uninstall-rules.ts). */
+export interface StoreUninstall {
+  kind: "steam" | "riot" | "epic";
+  /** "Steam (appid 1623730)" */
+  label: string;
+  /** steam://uninstall/<appid>, RiotClientServices.exe ou EpicGamesLauncher.exe. */
+  target: string;
+  args: string[];
+  /** Pasta do jogo. */
+  folder: string;
+  /** Arquivo que some quando a loja desinstala (appmanifest da Steam), ou null. */
+  marker: string | null;
+  /** Nome do jogo na loja. */
+  name: string;
 }
 
 export type UninstallResult =
@@ -181,6 +199,8 @@ export interface LauncherApi {
   detectLauncher(exePath: string, args: string): Promise<LaunchVia | null>;
   uninstallInfo(id: string): Promise<UninstallInfo>;
   uninstall(id: string, silent: boolean): Promise<UninstallResult>;
+  /** Para de esperar a desinstalação ("Cancelei na Steam"). */
+  stopUninstall(id: string): Promise<void>;
   onLibraryChanged(cb: (games: Game[]) => void): () => void;
   // Varredura do computador
   listDrives(): Promise<DriveInfo[]>;
