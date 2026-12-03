@@ -428,6 +428,21 @@ button {
   cursor: default;
 }
 
+.indice button.ativa {
+  background: var(--ciano);
+  color: #0b1117;
+}
+
+.chip-letra {
+  border: none;
+  cursor: pointer;
+  color: var(--ciano);
+}
+
+.chip-letra:hover {
+  background: rgba(47, 210, 230, 0.12);
+}
+
 /* ---------- Grade ---------- */
 .conteudo {
   flex: 1;
@@ -441,9 +456,8 @@ button {
   gap: 22px 20px;
 }
 
-.ancora {
+.item {
   min-width: 0;
-  scroll-margin-top: 12px;
 }
 
 .card {

@@ -82,6 +82,8 @@ export function App() {
   const [busca, setBusca] = useState("");
   const [filtro, setFiltro] = useState<Filtro>("todos");
   const [ordem, setOrdem] = useState<Ordem>("nome");
+  /** Letra escolhida no índice A–Z: mostra só os jogos dela. null: todos. */
+  const [letra, setLetra] = useState<string | null>(null);
   const [visao, setVisao] = useState<Visao>(lerVisao);
   const [editando, setEditando] = useState<string | null>(null);
   const [desinstalando, setDesinstalando] = useState<string | null>(null);
@@ -208,7 +210,7 @@ export function App() {
     [games, rodando],
   );
 
-  const visiveis = useMemo(() => {
+  const semLetra = useMemo(() => {
     const termo = busca.trim().toLowerCase();
     let lista = games.filter((g) => !termo || g.name.toLowerCase().includes(termo));
     if (filtro === "favoritos") lista = lista.filter((g) => g.favorite);
@@ -226,12 +228,21 @@ export function App() {
     });
   }, [games, rodando, busca, filtro, ordem]);
 
-  const letrasComJogo = useMemo(() => new Set(visiveis.map((g) => letraDe(g.name))), [visiveis]);
-  const indiceAtivo = filtro !== "recentes" && ordem === "nome";
+  // O índice filtra em vez de rolar: com poucos jogos tudo cabe na tela e rolar não mudaria nada.
+  const letrasComJogo = useMemo(() => new Set(semLetra.map((g) => letraDe(g.name))), [semLetra]);
+  // Letra que ficou sem jogo (busca, outro filtro) deixa de valer.
+  const letraAtiva = letra && letrasComJogo.has(letra) ? letra : null;
+  const visiveis = useMemo(
+    () => (letraAtiva ? semLetra.filter((g) => letraDe(g.name) === letraAtiva) : semLetra),
+    [semLetra, letraAtiva],
+  );
 
-  function irParaLetra(letra: string) {
-    const alvo = conteudo.current?.querySelector(`[data-letra="${letra}"]`);
-    alvo?.scrollIntoView({ behavior: "smooth", block: "start" });
+  // Trocar de seção na barra lateral volta a mostrar todas as letras.
+  useEffect(() => setLetra(null), [filtro]);
+
+  function escolherLetra(l: string) {
+    setLetra((atual) => (atual === l ? null : l));
+    conteudo.current?.scrollTo({ top: 0 });
   }
 
   const adicionarManual = useCallback(async () => {
@@ -273,8 +284,6 @@ export function App() {
   const jogoDesinstalado = desinstalando ? (games.find((g) => g.id === desinstalando) ?? guardado.current) : undefined;
   if (jogoDesinstalado) guardado.current = jogoDesinstalado;
   const jogoRemovido = removendo ? games.find((g) => g.id === removendo) : undefined;
-  // Primeiro jogo de cada letra recebe a âncora do índice.
-  const vistas = new Set<string>();
 
   const itensDoMenu: { filtro: Filtro; rotulo: string; icone: React.ReactNode }[] = [
     { filtro: "todos", rotulo: "Biblioteca", icone: <IconeControle /> },
@@ -374,6 +383,11 @@ export function App() {
 
         <div className="titulo">
           <h1>{TITULOS[filtro]}</h1>
+          {letraAtiva && (
+            <button className="chip chip-letra" title="Mostrar todas as letras" onClick={() => setLetra(null)}>
+              {letraAtiva} ✕
+            </button>
+          )}
           <span className="chip">{visiveis.length}</span>
           <button className="pilula" onClick={() => void adicionarManual()}>
             Adicionar jogo
@@ -424,9 +438,17 @@ export function App() {
         {games.length > 0 && (
           <nav className="indice" aria-label="Índice alfabético">
             {LETRAS.map((l) => {
-              const tem = indiceAtivo && letrasComJogo.has(l);
+              const tem = letrasComJogo.has(l);
+              const ativa = l === letraAtiva;
               return (
-                <button key={l} disabled={!tem} onClick={() => irParaLetra(l)}>
+                <button
+                  key={l}
+                  disabled={!tem}
+                  className={ativa ? "ativa" : undefined}
+                  aria-pressed={ativa}
+                  title={!tem ? `Nenhum jogo com ${l}` : ativa ? "Mostrar todas as letras" : `Só os jogos com ${l}`}
+                  onClick={() => escolherLetra(l)}
+                >
                   {l}
                 </button>
               );
@@ -475,12 +497,9 @@ export function App() {
           ) : (
             <div className={visao === "grade" ? "grade" : "lista"}>
               {visiveis.map((g) => {
-                const letra = letraDe(g.name);
-                const ancora = indiceAtivo && !vistas.has(letra) ? letra : undefined;
-                vistas.add(letra);
                 const Comp = visao === "grade" ? GameCard : GameRow;
                 return (
-                  <div key={g.id} data-letra={ancora} className="ancora">
+                  <div key={g.id} className="item">
                     <Comp game={g} rodando={rodando.includes(g.id)} {...acoes(g)} />
                   </div>
                 );
