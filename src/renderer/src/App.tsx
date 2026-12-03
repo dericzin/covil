@@ -112,6 +112,19 @@ export function App() {
 
   useEffect(
     () =>
+      api.onAutoCovers((nomes) => {
+        setAviso({
+          texto:
+            nomes.length === 1
+              ? `Achamos a capa de ${nomes[0]}.`
+              : `Achamos a capa de ${nomes.length} jogos.`,
+        });
+      }),
+    [],
+  );
+
+  useEffect(
+    () =>
       api.onCoverBatchEvent((ev) => {
         if (ev.type === "progress") return setLote(ev);
         setLote(null);

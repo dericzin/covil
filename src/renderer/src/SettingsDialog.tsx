@@ -15,12 +15,16 @@ interface Props {
 
 export function SettingsDialog({ onFechar, onAviso, semCapa, buscandoCapas, onBuscarCapas }: Props) {
   const [temChave, setTemChave] = useState(false);
+  const [capaSozinha, setCapaSozinha] = useState(true);
   const [chave, setChave] = useState("");
   const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
 
   useEffect(() => {
-    void api.getSettings().then((s) => setTemChave(s.steamGridDbKey));
+    void api.getSettings().then((s) => {
+      setTemChave(s.steamGridDbKey);
+      setCapaSozinha(s.autoCover);
+    });
   }, []);
 
   async function salvar(e: React.FormEvent) {
@@ -54,6 +58,20 @@ export function SettingsDialog({ onFechar, onAviso, semCapa, buscandoCapas, onBu
             Steam, sem precisar de nada. A SteamGridDB é opcional: tem capas de quase tudo, inclusive de jogos fora da
             Steam, mas pede uma chave grátis.
           </p>
+          <label className="config-linha caixa">
+            <div>
+              <strong>Buscar capa sozinho ao adicionar</strong>
+              <small>Jogo novo ganha capa na hora, mas só quando o nome bate certinho. Na dúvida, fica para você escolher.</small>
+            </div>
+            <input
+              type="checkbox"
+              checked={capaSozinha}
+              onChange={(e) => {
+                setCapaSozinha(e.target.checked);
+                void api.setAutoCover(e.target.checked);
+              }}
+            />
+          </label>
           <div className="config-linha">
             <div>
               <strong>Buscar capas para todos</strong>

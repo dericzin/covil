@@ -13,6 +13,8 @@ import {
   escolherMelhor,
   hostDeCapaPermitido,
   limparNomeParaBusca,
+  nomeBomParaBuscaAutomatica,
+  resultadoCerto,
   ordenarPorSemelhanca,
   urlDaCapaSteam,
 } from "../shared/cover-rules.ts";
@@ -385,6 +387,115 @@ async function melhorAutomatica(game: Game, chave: string | null): Promise<Orige
     /* sem internet */
   }
   return r;
+}
+
+/**
+ * Só o que é certo, para aplicar ao adicionar sem perguntar: appid da Steam
+ * conhecido (o próprio jogo) ou nome igual e único (resultadoCerto). Imagens
+ * soltas na pasta do jogo não entram: podem ser qualquer coisa.
+ */
+async function capaCerta(game: Game, chave: string | null): Promise<Origem[]> {
+  const termo = termoDoJogo(game);
+  const appid = appidDoJogo(game);
+  const r: Origem[] = [];
+  if (appid) {
+    const f = capaDoCacheSteam(appid);
+    if (f) r.push({ tipo: "arquivo", caminho: f });
+    r.push({ tipo: "url", url: urlDaCapaSteam(appid, (await assetsSteam([appid])).get(appid)) });
+    if (chave) {
+      try {
+        const g = (await gradesSgdb(chave, `steam/${appid}`))[0];
+        if (g) r.push({ tipo: "url", url: g.url });
+      } catch {
+        /* fica com a da Steam */
+      }
+    }
+    return r;
+  }
+  if (!nomeBomParaBuscaAutomatica(termo)) return r;
+  if (chave) {
+    try {
+      const dados = await pegarJson<{ data?: JogoSgdb[] }>(
+        `${SGDB}/search/autocomplete/${encodeURIComponent(termo)}`,
+        { Authorization: `Bearer ${chave}` },
+      );
+      const certo = resultadoCerto(termo, (dados.data ?? []).map((j) => ({ ...j, nome: j.name })));
+      const g = certo && (await gradesSgdb(chave, `game/${certo.id}`))[0];
+      if (g) r.push({ tipo: "url", url: g.url });
+    } catch {
+      /* segue para a Steam */
+    }
+  }
+  try {
+    const achados = await buscarNaSteam(termo, null);
+    const certo = resultadoCerto(termo, achados.map((a) => ({ ...a, nome: a.title })));
+    if (certo) r.push({ tipo: "url", url: certo.url });
+  } catch {
+    /* sem internet: fica sem capa, em silêncio */
+  }
+  return r;
+}
+
+// ---------- Ao adicionar ----------
+
+interface Ganchos {
+  obter: (id: string) => Game | null;
+  pastaDeCapas: () => string;
+  /** Liga a capa ao jogo (se ele ainda estiver sem). Devolve se ligou. */
+  aplicar: (id: string, arquivo: string) => boolean;
+  /** Fila vazia: nomes dos jogos que ganharam capa nesta leva. */
+  terminou: (nomes: string[]) => void;
+}
+
+let ganchos: Ganchos | null = null;
+const fila: string[] = [];
+let ativos = 0;
+let ganharamCapa: string[] = [];
+/** Poucos ao mesmo tempo: as lojas não gostam de rajada. */
+const AO_MESMO_TEMPO = 2;
+
+export function configurarCapaAoAdicionar(g: Ganchos): void {
+  ganchos = g;
+}
+
+/** Busca, em segundo plano, a capa certa dos jogos recém-adicionados. */
+export function buscarCapaAoAdicionar(ids: string[]): void {
+  for (const id of ids) if (!fila.includes(id)) fila.push(id);
+  for (let i = ativos; i < AO_MESMO_TEMPO; i++) void proximoDaFila();
+}
+
+async function proximoDaFila(): Promise<void> {
+  const id = fila.shift();
+  if (!id || !ganchos) return;
+  ativos++;
+  try {
+    const g = ganchos.obter(id);
+    if (g && !g.cover) {
+      for (const origem of await capaCerta(g, chaveSteamGridDb())) {
+        try {
+          const arquivo = await gravarImagem(id, origem, ganchos.pastaDeCapas());
+          if (ganchos.aplicar(id, arquivo)) ganharamCapa.push(ganchos.obter(id)?.name ?? g.name);
+          break;
+        } catch {
+          /* tenta a próxima fonte */
+        }
+      }
+    }
+  } catch {
+    /* falha em silêncio */
+  } finally {
+    ativos--;
+  }
+  if (fila.length) return proximoDaFila();
+  if (ativos === 0) {
+    const nomes = ganharamCapa;
+    ganharamCapa = [];
+    if (nomes.length) ganchos.terminou(nomes);
+  }
+}
+
+export function cancelarCapaAoAdicionar(): void {
+  fila.length = 0;
 }
 
 // ---------- Gravar ----------

@@ -116,6 +116,33 @@ export function escolherMelhor<T extends { nome: string }>(
   return melhor && nota >= notaMinima ? melhor : null;
 }
 
+/** Nomes que não dizem qual é o jogo (sobra de nome de .exe ou de pasta). */
+const NOMES_GENERICOS = new Set([
+  "game", "games", "jogo", "jogos", "x64", "x86", "win32", "launcher", "launch", "client", "start", "play", "setup", "bin", "win64",
+  "binaries", "app", "main", "shipping", "release", "demo", "test", "teste", "new", "novo",
+]);
+
+/** O nome limpo dá para buscar sozinho? Curto demais ou genérico, não. */
+export function nomeBomParaBuscaAutomatica(nome: string): boolean {
+  const n = normalizarParaComparar(limparNomeParaBusca(nome));
+  if (n.replace(/ /g, "").length < 3) return false;
+  if (/^\d+( \d+)*$/.test(n)) return false;
+  return !NOMES_GENERICOS.has(n);
+}
+
+/**
+ * Resultado certo para aplicar a capa sem perguntar (ao adicionar um jogo):
+ * o nome limpo tem de ser igual ao do resultado depois de normalizar
+ * (pontuação, ™, romanos, edição) e esse tem de ser o único igual. Dois
+ * iguais ("DOOM" de 1993 e de 2016) é dúvida: não aplica nada.
+ */
+export function resultadoCerto<T extends { nome: string }>(procurado: string, resultados: T[]): T | null {
+  if (!nomeBomParaBuscaAutomatica(procurado)) return null;
+  const termo = limparNomeParaBusca(procurado);
+  const iguais = resultados.filter((r) => semelhanca(termo, r.nome) === 1);
+  return iguais.length === 1 ? iguais[0]! : null;
+}
+
 /** Ordena resultados do mais parecido para o menos (estável para empates). */
 export function ordenarPorSemelhanca<T extends { nome: string }>(procurado: string, resultados: T[]): T[] {
   return resultados

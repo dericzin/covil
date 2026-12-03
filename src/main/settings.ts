@@ -9,6 +9,8 @@ import { dataDir } from "./store.ts";
 
 interface Config {
   steamGridDbKey?: { cifrada: boolean; valor: string };
+  /** Buscar a capa sozinho ao adicionar um jogo. Ausente: ligado. */
+  capaAoAdicionar?: boolean;
 }
 
 let config: Config | null = null;
@@ -54,4 +56,12 @@ export function gravarChaveSteamGridDb(chave: string | null): void {
     c.steamGridDbKey = { cifrada: false, valor: chave };
   }
   salvar(c);
+}
+
+export function capaAoAdicionar(): boolean {
+  return ler().capaAoAdicionar !== false;
+}
+
+export function gravarCapaAoAdicionar(ligado: boolean): void {
+  salvar({ ...ler(), capaAoAdicionar: ligado });
 }

@@ -10,7 +10,9 @@ import {
   escolherMelhor,
   hostDeCapaPermitido,
   limparNomeParaBusca,
+  nomeBomParaBuscaAutomatica,
   ordenarPorSemelhanca,
+  resultadoCerto,
   semelhanca,
   urlDaCapaSteam,
 } from "../src/shared/cover-rules.ts";
@@ -137,4 +139,49 @@ test("chave da SteamGridDB e hosts permitidos", () => {
   assert.ok(!hostDeCapaPermitido("https://steamgriddb.com.evil.net/x.png"));
   assert.ok(!hostDeCapaPermitido("file:///C:/Windows/x.png"));
   assert.ok(!hostDeCapaPermitido("lixo"));
+});
+
+test("capa certa ao adicionar: aplica quando o nome é igual e único", () => {
+  const r = (...nomes) => nomes.map((nome) => ({ nome }));
+  const casos = [
+    ["Hollow.Knight.v1.5.78-FitGirl", r("Hollow Knight: Silksong", "Hollow Knight", "Hollow Knight - Official Soundtrack"), "Hollow Knight"],
+    ["Elden Ring [FitGirl Repack]", r("ELDEN RING", "ELDEN RING NIGHTREIGN"), "ELDEN RING"],
+    ["Dark Souls 3", r("DARK SOULS™ III", "DARK SOULS™ II"), "DARK SOULS™ III"],
+    ["The Witcher 3 Wild Hunt GOTY", r("The Witcher® 3: Wild Hunt", "The Witcher 2"), "The Witcher® 3: Wild Hunt"],
+    ["Stray-CODEX", r("Stray", "Stray Souls"), "Stray"],
+    ["Baldurs Gate 3", r("Baldur's Gate 3"), "Baldur's Gate 3"],
+  ];
+  for (const [nome, resultados, esperado] of casos) {
+    assert.equal(resultadoCerto(nome, resultados)?.nome, esperado, nome);
+  }
+});
+
+test("capa certa ao adicionar: na dúvida, não aplica", () => {
+  const r = (...nomes) => nomes.map((nome) => ({ nome }));
+  const casos = [
+    // Parecido não basta.
+    ["Hollow Knight", r("Hollow Knight: Silksong")],
+    ["Cyberpunk", r("Cyberpunk 2077")],
+    ["Resident Evil", r("Resident Evil 4", "Resident Evil Village")],
+    ["Dark Souls 3", r("DARK SOULS™ II")],
+    // Dois iguais: qual dos dois?
+    ["DOOM", r("DOOM", "Doom", "DOOM Eternal")],
+    // Nome genérico de pasta ou de .exe.
+    ["Game", r("Game")],
+    ["Launcher", r("Launcher")],
+    ["x64", r("x64")],
+    ["2077", r("2077")],
+    // Nada achado.
+    ["Jogo Que Não Existe", r()],
+  ];
+  for (const [nome, resultados] of casos) assert.equal(resultadoCerto(nome, resultados), null, nome);
+});
+
+test("nome bom para busca automática", () => {
+  assert.ok(nomeBomParaBuscaAutomatica("Hollow Knight"));
+  assert.ok(nomeBomParaBuscaAutomatica("Hades II Build 123"));
+  assert.ok(!nomeBomParaBuscaAutomatica("Game"));
+  assert.ok(!nomeBomParaBuscaAutomatica("bin"));
+  assert.ok(!nomeBomParaBuscaAutomatica("GO"));
+  assert.ok(!nomeBomParaBuscaAutomatica("1.0.2"));
 });

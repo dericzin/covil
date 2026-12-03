@@ -13,8 +13,18 @@ import { abrirDesinstalador, acompanharDesinstalacao, comTrava, desinstalando } 
 import { cancelarVarredura, iniciarVarredura, listarDiscos } from "./full-scan-main.ts";
 import { migrarPastaAntiga } from "./migracao.ts";
 import { baixarAtualizacao, estadoDaAtualizacao, iniciarAtualizador, instalarAtualizacao } from "./updater.ts";
-import { aplicarOpcao, buscarCapas, cancelarLote, capasParaTodos, loteRodando, testarChaveSteamGridDb } from "./covers.ts";
-import { chaveSteamGridDb, gravarChaveSteamGridDb } from "./settings.ts";
+import {
+  aplicarOpcao,
+  buscarCapaAoAdicionar,
+  buscarCapas,
+  cancelarCapaAoAdicionar,
+  cancelarLote,
+  capasParaTodos,
+  configurarCapaAoAdicionar,
+  loteRodando,
+  testarChaveSteamGridDb,
+} from "./covers.ts";
+import { capaAoAdicionar, chaveSteamGridDb, gravarCapaAoAdicionar, gravarChaveSteamGridDb } from "./settings.ts";
 import { chaveSteamGridDbValida } from "../shared/cover-rules.ts";
 import icone from "../../build/icon.ico?asset";
 
@@ -131,6 +141,8 @@ function registrarIpc(): void {
     const criados = store.adicionar(novos);
     await Promise.all(criados.map((g) => extrairIcone(g.id, g.exePath)));
     avisarBiblioteca();
+    // Capa certa em segundo plano: a importação não espera por ela.
+    if (criados.length && capaAoAdicionar()) buscarCapaAoAdicionar(criados.map((g) => g.id));
     return criados.map((g) => store.obter(g.id));
   });
 
@@ -210,7 +222,14 @@ function registrarIpc(): void {
 
   ipcMain.handle("covers:batch-cancel", () => cancelarLote());
 
-  ipcMain.handle("settings:get", (): Settings => ({ steamGridDbKey: !!chaveSteamGridDb() }));
+  ipcMain.handle(
+    "settings:get",
+    (): Settings => ({ steamGridDbKey: !!chaveSteamGridDb(), autoCover: capaAoAdicionar() }),
+  );
+
+  ipcMain.handle("settings:auto-cover", (_e, ligado: unknown) => {
+    if (typeof ligado === "boolean") gravarCapaAoAdicionar(ligado);
+  });
 
   ipcMain.handle("settings:sgdb-key", async (_e, chave: unknown) => {
     const k = typeof chave === "string" ? chave.trim() : "";
@@ -442,6 +461,32 @@ if (!app.requestSingleInstanceLock()) {
       return net.fetch(pathToFileURL(path.join(store.coversDir(), arquivo)).toString());
     });
     registrarIpc();
+    configurarCapaAoAdicionar({
+      obter: (id) => {
+        try {
+          return store.obter(id);
+        } catch {
+          return null;
+        }
+      },
+      pastaDeCapas: () => store.coversDir(),
+      aplicar: (id, arquivo) => {
+        let atual: Game | null = null;
+        try {
+          atual = store.obter(id);
+        } catch {
+          /* removido no meio */
+        }
+        // Capa escolhida à mão (ou jogo removido) ganha: descarta a automática.
+        if (!atual || atual.cover) {
+          fs.rm(path.join(store.coversDir(), arquivo), { force: true }, () => {});
+          return false;
+        }
+        trocarCapa(id, arquivo);
+        return true;
+      },
+      terminou: (nomes) => janela?.webContents.send("covers:auto", nomes),
+    });
     criarJanela();
     setTimeout(() => {
       conferirLaunchers();
@@ -459,6 +504,7 @@ if (!app.requestSingleInstanceLock()) {
   app.on("before-quit", () => {
     cancelarVarredura();
     cancelarLote();
+    cancelarCapaAoAdicionar();
     const agora = new Date();
     for (const { id, inicio } of encerrarAcompanhamento()) {
       store.registrarSessao(id, inicio, agora);

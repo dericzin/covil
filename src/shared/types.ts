@@ -145,6 +145,8 @@ export type CoverBatchEvent =
 export interface Settings {
   /** Há chave da SteamGridDB salva (a chave nunca volta para a tela). */
   steamGridDbKey: boolean;
+  /** Buscar a capa sozinho ao adicionar um jogo (ligado por padrão). */
+  autoCover: boolean;
 }
 
 export interface LauncherApi {
@@ -188,6 +190,9 @@ export interface LauncherApi {
   /** Chave vazia apaga. Devolve erro se a SteamGridDB recusar a chave. */
   setSteamGridDbKey(key: string): Promise<{ ok: true } | { ok: false; error: string }>;
   openExternal(url: string): Promise<void>;
+  setAutoCover(on: boolean): Promise<void>;
+  /** Capas aplicadas sozinhas ao adicionar jogos (nomes dos jogos). */
+  onAutoCovers(cb: (names: string[]) => void): () => void;
   // Atualização do Covil
   updateState(): Promise<UpdateState>;
   onUpdateState(cb: (s: UpdateState) => void): () => void;

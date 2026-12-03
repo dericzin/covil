@@ -72,6 +72,15 @@ O Electron já traz o que o app precisa: abrir processos, extrair ícones de
   **Buscar capas para todos** (ícone de imagem no topo, ou Configurações) pega
   sozinho a melhor capa de cada jogo sem capa, com progresso e Cancelar; só usa
   resultado cujo nome bate de verdade, e os que ficaram sem aparecem no aviso.
+  **Ao adicionar** um jogo (à mão, "Escanear pasta" ou "Escanear o PC"), o
+  Covil já busca a capa sozinho, em segundo plano e dois por vez, sem atrasar
+  a importação; achou, avisa "Achamos a capa de 3 jogos". Aqui só vale o que é
+  certo (`resultadoCerto`): o appid da Steam do próprio jogo, ou um único
+  resultado com o nome igual depois de limpar (dois iguais, como "DOOM" de 1993
+  e de 2016, é dúvida). Nome genérico ("Game", "Launcher") nem é buscado e
+  imagem solta na pasta não entra. Na dúvida, sem internet ou sem resultado, o
+  jogo fica como está, em silêncio. Dá para desligar em Configurações ("Buscar
+  capa sozinho ao adicionar", ligada por padrão).
   Capa que você já escolheu nunca é trocada; o ícone do `.exe` só aparece sem
   capa. De onde vêm, nesta ordem:
   1. **Do PC, sem internet:** a arte que a Steam já baixou
@@ -114,7 +123,7 @@ O Electron já traz o que o app precisa: abrir processos, extrair ícones de
 - **Remover da biblioteca:** só tira da lista; os arquivos ficam no PC.
 
 Os dados ficam em `%APPDATA%\Covil\`: `library.json` com a biblioteca, `recusados.json` com as pastas
-escondidas na varredura, `config.json` com as configurações (chave da SteamGridDB) e `covers\` com as capas e
+escondidas na varredura, `config.json` com as configurações (chave da SteamGridDB, capa ao adicionar) e `covers\` com as capas e
 os ícones.
 
 > O app se chamava **Biblioteca** e guardava tudo em `%APPDATA%\Biblioteca\`. Na primeira abertura como Covil,

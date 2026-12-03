@@ -52,6 +52,12 @@ const api: LauncherApi = {
   getSettings: () => ipcRenderer.invoke("settings:get"),
   setSteamGridDbKey: (key) => ipcRenderer.invoke("settings:sgdb-key", key),
   openExternal: (url) => ipcRenderer.invoke("shell:open-external", url),
+  setAutoCover: (on) => ipcRenderer.invoke("settings:auto-cover", on),
+  onAutoCovers: (cb) => {
+    const fn = (_e: unknown, names: string[]) => cb(names);
+    ipcRenderer.on("covers:auto", fn);
+    return () => ipcRenderer.removeListener("covers:auto", fn);
+  },
   updateState: () => ipcRenderer.invoke("update:get"),
   onUpdateState: (cb) => {
     const fn = (_e: unknown, s: UpdateState) => cb(s);
