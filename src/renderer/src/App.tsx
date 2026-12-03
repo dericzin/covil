@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { CoverBatchEvent, Game } from "../../shared/types.ts";
+import type { Achado, Chegada, CoverBatchEvent, Game } from "../../shared/types.ts";
+import { textoDeChegada } from "../../shared/vigia-rules.ts";
+import { FindsDialog } from "./FindsDialog.tsx";
 import { nomeSugeridoParaExe } from "../../shared/scan-rules.ts";
 import { version } from "../../../package.json";
 import { GameCard, GameRow, type AcoesDoJogo } from "./GameCard.tsx";
@@ -17,6 +19,7 @@ import {
   IconeEngrenagem,
   IconeImagem,
   IconeRadar,
+  IconePresente,
   IconeEstrela,
   IconeGrade,
   IconeLista,
@@ -92,6 +95,11 @@ export function App() {
   const [aviso, setAviso] = useState<{ texto: string; erro?: boolean } | null>(null);
   const conteudo = useRef<HTMLElement>(null);
   const [configurando, setConfigurando] = useState(false);
+  /** Jogos novos duvidosos (vigia). */
+  const [achados, setAchados] = useState<Achado[]>([]);
+  const [vendoAchados, setVendoAchados] = useState(false);
+  /** Jogos que a vigia pôs sozinha: aviso com Desfazer. */
+  const [chegada, setChegada] = useState<Chegada[] | null>(null);
   /** "Buscar capas para todos" em andamento. */
   const [lote, setLote] = useState<Extract<CoverBatchEvent, { type: "progress" }> | null>(null);
 
@@ -114,6 +122,33 @@ export function App() {
   }, [recarregar]);
 
   useEffect(() => localStorage.setItem("visao", visao), [visao]);
+
+  useEffect(() => {
+    const a = api.onFindsChanged(setAchados);
+    const b = api.onArrivals((novos) => setChegada((atual) => [...(atual ?? []), ...novos]));
+    return () => {
+      a();
+      b();
+    };
+  }, []);
+
+  // Achado que entrou por outro caminho (escaneando, à mão) sai da lista.
+  useEffect(() => {
+    void api.listFinds().then(setAchados);
+  }, [games]);
+
+  useEffect(() => {
+    if (!chegada) return;
+    const t = setTimeout(() => setChegada(null), 12000);
+    return () => clearTimeout(t);
+  }, [chegada]);
+
+  async function desfazerChegada() {
+    const lista = chegada ?? [];
+    setChegada(null);
+    for (const c of lista) await api.removeGame(c.id).catch(() => {});
+    setAviso({ texto: lista.length === 1 ? `Tirei ${lista[0]!.name} do Covil.` : `Tirei os ${lista.length} do Covil.` });
+  }
 
   useEffect(
     () =>
@@ -297,6 +332,13 @@ export function App() {
               </em>
             )}
           </button>
+          {achados.length > 0 && (
+            <button className="nav-item" onClick={() => setVendoAchados(true)} title="Jogos novos que não entraram sozinhos">
+              <IconePresente />
+              <span>Achados novos</span>
+              <em className="nav-contador ambar">{achados.length}</em>
+            </button>
+          )}
           <button className="nav-item" onClick={() => setConfigurando(true)}>
             <IconeEngrenagem />
             <span>Configurações</span>
@@ -595,7 +637,21 @@ export function App() {
           </div>
         </div>
       )}
-      {aviso && (
+      {vendoAchados && achados.length > 0 && (
+        <FindsDialog achados={achados} onFechar={() => setVendoAchados(false)} onAviso={avisar} />
+      )}
+      {chegada && chegada.length > 0 && (
+        <div className="aviso chegada" role="status">
+          <span>{textoDeChegada(chegada.map((c) => c.name))}</span>
+          <button className="btn link" onClick={() => void desfazerChegada()}>
+            Desfazer
+          </button>
+          <button className="fechar" aria-label="Fechar aviso" onClick={() => setChegada(null)}>
+            ×
+          </button>
+        </div>
+      )}
+      {aviso && !chegada && (
         <div className={aviso.erro ? "aviso erro" : "aviso"} role="status">
           {aviso.texto}
         </div>

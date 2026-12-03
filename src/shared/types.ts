@@ -180,6 +180,45 @@ export interface StartupState {
   outroCaminho: boolean;
 }
 
+/** De onde veio um jogo achado pela vigia de jogos novos. */
+export type FonteDaVigia = "pasta" | "steam" | "epic" | "riot";
+
+/** Jogo novo duvidoso: não entrou sozinho, espera o usuário decidir. */
+export interface Achado {
+  /** Identificador estável ("pasta:d:\jogos\x", "steam:123"). */
+  key: string;
+  folder: string;
+  name: string;
+  /** Executáveis (caminho completo), o mais provável primeiro. */
+  exes: string[];
+  score: number;
+  reasons: string[];
+  sizeBytes: number;
+  source: FonteDaVigia;
+  /** ISO */
+  foundAt: string;
+}
+
+/** "Jogos novos no Covil": vigia das pastas de jogos e das lojas. */
+export interface VigiaState {
+  ligada: boolean;
+  /** Pastas de jogos vigiadas (D:\Jogos, Repacks...). */
+  pastas: string[];
+  /** Pastas onde a biblioteca já tem jogos e que ainda não são vigiadas. */
+  sugeridas: string[];
+  /** Lojas achadas neste PC. */
+  lojas: { steam: boolean; epic: boolean; riot: boolean };
+  conferindo: boolean;
+  /** ISO da última conferida, ou null. */
+  ultima: string | null;
+}
+
+/** Jogo que a vigia pôs sozinha no Covil. */
+export interface Chegada {
+  id: string;
+  name: string;
+}
+
 export interface LauncherApi {
   listGames(): Promise<Game[]>;
   runningGames(): Promise<string[]>;
@@ -228,6 +267,22 @@ export interface LauncherApi {
   onAutoCovers(cb: (names: string[]) => void): () => void;
   getStartup(): Promise<StartupState>;
   setStartup(on: boolean, minimized: boolean): Promise<StartupState>;
+  // Jogos novos (vigia)
+  getWatch(): Promise<VigiaState>;
+  setWatchOn(on: boolean): Promise<VigiaState>;
+  addWatchFolder(folder: string): Promise<VigiaState>;
+  removeWatchFolder(folder: string): Promise<VigiaState>;
+  /** Confere agora (sem esperar o intervalo). */
+  checkWatchNow(): Promise<void>;
+  onWatchState(cb: (s: VigiaState) => void): () => void;
+  listFinds(): Promise<Achado[]>;
+  /** Põe os achados no Covil com o nome e o .exe escolhidos. Devolve quantos entraram. */
+  importFinds(items: { key: string; name: string; exePath: string }[]): Promise<number>;
+  /** "Não é jogo": some da lista e a pasta não volta. */
+  rejectFinds(keys: string[]): Promise<void>;
+  onFindsChanged(cb: (finds: Achado[]) => void): () => void;
+  /** Jogos que entraram sozinhos (para o aviso com Desfazer). */
+  onArrivals(cb: (games: Chegada[]) => void): () => void;
   // Atualização do Covil
   updateState(): Promise<UpdateState>;
   onUpdateState(cb: (s: UpdateState) => void): () => void;

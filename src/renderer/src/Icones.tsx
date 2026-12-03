@@ -170,6 +170,12 @@ export const IconeRadar = (p: P) => (
     <path d="M12 12 18.5 5.5" />
   </Svg>
 );
+export const IconePresente = (p: P) => (
+  <Svg {...p}>
+    <rect x="4" y="9" width="16" height="11" rx="1.5" />
+    <path d="M3 9h18M12 9v11M12 9c-1.5-3-5-4-5.5-2S9 9 12 9c3 0 5.5-.5 5-2s-3.5-1-5 2" />
+  </Svg>
+);
 export const IconeImagem = (p: P) => (
   <Svg {...p}>
     <rect x="5" y="3" width="14" height="18" rx="2" />

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { LINK_CHAVE_STEAMGRIDDB } from "../../shared/cover-rules.ts";
-import type { StartupState } from "../../shared/types.ts";
+import type { StartupState, VigiaState } from "../../shared/types.ts";
 import { Modal } from "./Modal.tsx";
 
 const api = window.launcher;
@@ -130,6 +130,8 @@ export function SettingsDialog({ onFechar, onAviso, semCapa, buscandoCapas, onBu
           {erro && <p className="erro">{erro}</p>}
         </section>
 
+        <JogosNovos onAviso={onAviso} />
+
         <Inicializacao onAviso={onAviso} />
 
         <div className="rodape">
@@ -140,6 +142,99 @@ export function SettingsDialog({ onFechar, onAviso, semCapa, buscandoCapas, onBu
         </div>
       </div>
     </Modal>
+  );
+}
+
+function haQuanto(iso: string | null): string {
+  if (!iso) return "ainda não conferiu";
+  const min = Math.floor((Date.now() - new Date(iso).getTime()) / 60000);
+  return min < 1 ? "conferiu agora há pouco" : min < 60 ? `conferiu há ${min} min` : `conferiu há ${Math.floor(min / 60)} h`;
+}
+
+/** Jogos novos: vigia das pastas de jogos e das lojas. */
+function JogosNovos({ onAviso }: { onAviso: (texto: string, erro?: boolean) => void }) {
+  const [estado, setEstado] = useState<VigiaState | null>(null);
+
+  useEffect(() => {
+    void api.getWatch().then(setEstado);
+    return api.onWatchState(setEstado);
+  }, []);
+
+  async function adicionar(pasta?: string) {
+    const p = pasta ?? (await api.pickFolder());
+    if (!p) return;
+    setEstado(await api.addWatchFolder(p));
+  }
+
+  async function conferir() {
+    setEstado((e) => (e ? { ...e, conferindo: true } : e));
+    await api.checkWatchNow();
+    setEstado(await api.getWatch());
+    onAviso("Conferido. O que for novo aparece sozinho.");
+  }
+
+  if (!estado) return null;
+  const lojas = (["steam", "epic", "riot"] as const).filter((l) => estado.lojas[l]);
+  const nomesDasLojas = { steam: "Steam", epic: "Epic Games", riot: "Riot" };
+
+  return (
+    <section>
+      <h3>Jogos novos</h3>
+      <div className="config-linha">
+        <div>
+          <strong id="vigia-ligada">Pôr jogos novos no Covil sozinho</strong>
+          <small>
+            {estado.ligada
+              ? "Jogo que terminar de instalar entra sozinho, com capa. Na dúvida, vai para Achados novos."
+              : "Desligado: jogo novo só entra escaneando ou adicionando na mão."}
+          </small>
+        </div>
+        <Interruptor
+          rotulo="vigia-ligada"
+          ligado={estado.ligada}
+          desabilitado={false}
+          onMudar={(v) => void api.setWatchOn(v).then(setEstado)}
+        />
+      </div>
+      <div className={`config-vigia${estado.ligada ? "" : " apagada"}`}>
+        <p className="dica">
+          {lojas.length
+            ? `De olho na ${lojas.map((l) => nomesDasLojas[l]).join(", ").replace(/, ([^,]*)$/, " e $1")} e nestas pastas:`
+            : "Nenhuma loja achada neste PC. De olho nestas pastas:"}
+        </p>
+        <ul className="vigia-pastas">
+          {estado.pastas.length === 0 && <li className="dica">Nenhuma pasta ainda. Adiciona a pasta onde você instala jogos.</li>}
+          {estado.pastas.map((p) => (
+            <li key={p}>
+              <span title={p}>{p}</span>
+              <button type="button" className="btn" onClick={() => void api.removeWatchFolder(p).then(setEstado)}>
+                Tirar
+              </button>
+            </li>
+          ))}
+          {estado.sugeridas.map((p) => (
+            <li key={p} className="sugerida">
+              <span title={p}>
+                {p} <small>tem jogos seus aqui</small>
+              </span>
+              <button type="button" className="btn" onClick={() => void adicionar(p)}>
+                Vigiar
+              </button>
+            </li>
+          ))}
+        </ul>
+        <div className="vigia-acoes">
+          <button type="button" className="btn" onClick={() => void adicionar()}>
+            Adicionar pasta…
+          </button>
+          <span className="espaco" />
+          <small className="dica">{estado.conferindo ? "Conferindo…" : haQuanto(estado.ultima)}</small>
+          <button type="button" className="btn" disabled={!estado.ligada || estado.conferindo} onClick={() => void conferir()}>
+            Conferir agora
+          </button>
+        </div>
+      </div>
+    </section>
   );
 }
 

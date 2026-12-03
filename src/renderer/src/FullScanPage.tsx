@@ -22,7 +22,7 @@ interface Props {
   onStatus: (s: { varrendo: boolean; achados: number }) => void;
 }
 
-function relativo(exe: string, pasta: string): string {
+export function relativo(exe: string, pasta: string): string {
   return exe.toLowerCase().startsWith(pasta.toLowerCase())
     ? exe.slice(pasta.length).replace(/^[\\/]/, "")
     : exe;
@@ -45,7 +45,7 @@ function iconeDe(exe: string): Promise<string | null> {
   return p;
 }
 
-function Icone({ exe, nome }: { exe: string; nome: string }) {
+export function Icone({ exe, nome }: { exe: string; nome: string }) {
   const [src, setSrc] = useState<string | null>(null);
   useEffect(() => {
     let vivo = true;
@@ -61,7 +61,7 @@ function Icone({ exe, nome }: { exe: string; nome: string }) {
   );
 }
 
-function Nota({ c }: { c: FullScanCandidate }) {
+export function Nota({ c }: { c: Pick<FullScanCandidate, "score" | "reasons"> }) {
   const provavel = c.score >= NOTA_PROVAVEL;
   return (
     <div className={provavel ? "vr-nota provavel" : "vr-nota talvez"} title={c.reasons.join(" · ") || "Sem sinais fortes"}>

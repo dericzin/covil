@@ -40,6 +40,39 @@ O Electron já traz o que o app precisa: abrir processos, extrair ícones de
 
   ![Escanear o PC](docs/captura-varredura.png)
 
+- **Jogos novos entram sozinhos** (Configurações → Jogos novos, ligado por
+  padrão): o Covil fica de olho nas suas pastas de jogos e nas lojas e põe na
+  biblioteca o que acabou de ser instalado, com a capa automática. Avisa
+  "Chegou jogo novo: Celeste" com **Desfazer** (e pelo Windows, se o Covil
+  estiver minimizado). Funciona com o Covil aberto, inclusive minimizado ao
+  abrir com o Windows; ao abrir, pega o que foi instalado com ele fechado.
+  - **De onde:** as pastas de jogos que você escolher (na primeira vez, as
+    pastas onde a biblioteca já tem jogos, como `D:\Jogos`; outras aparecem
+    como sugestão), as bibliotecas da Steam (`appmanifest_*.acf`, todas as do
+    `libraryfolders.vdf`), os manifestos da Epic
+    (`C:\ProgramData\Epic\EpicGamesLauncher\Data\Manifests`) e a metadata da
+    Riot (`C:\ProgramData\Riot Games\Metadata`).
+  - **Como percebe:** `fs.watch` raso (só o primeiro nível de cada pasta, a
+    `steamapps` de cada biblioteca e as pastas das lojas), esperando a rajada
+    de avisos passar, mais uma conferida ao abrir e a cada 3 minutos.
+  - **Só entra pronto:** na Steam, quando o `StateFlags` do appmanifest diz
+    instalado; na Epic, sem `bIsIncompleteInstall`; numa pasta (e na Riot),
+    quando ela fica 90 segundos sem mudar (arquivos, bytes e datas) e tem `.exe`
+    de jogo. Repack sendo extraído e download com `.part`/`.crdownload`/`.!qb`
+    esperam; pasta de instalador (`setup.exe` + `fg-01.bin`, `.rar`, `.iso`)
+    nunca entra; redistribuíveis e Proton da Steam e a Unreal Engine da Epic
+    também não.
+  - **Entra sozinho ou pergunta:** loja reconhecida (Steam, Epic, Riot) ou nota
+    60+ (a mesma do "Escanear o PC") entra sozinho. O resto com `.exe` vai para
+    **Achados novos** (aparece na barra lateral com o número), onde você confere
+    nome e executável e escolhe **Pôr no Covil** ou **Não é jogo** (vai para
+    `recusados.json`, como na varredura).
+  - O que já estava nas pastas quando a vigia começou a olhar (ou quando você
+    adiciona uma pasta, ou religa a opção) não conta como novo: para isso
+    existe o "Escanear o PC". Jogo desfeito ou recusado não volta.
+
+  Regras em `src/shared/vigia-rules.ts` e vigia em `src/main/vigia.ts`, testadas.
+
 - **Jogar** (botão ou duplo clique na capa): abre com a pasta de trabalho
   certa, argumentos opcionais e, se marcado, como administrador (pede o UAC).
 - **Tempo de jogo:** conta enquanto o jogo roda, inclusive quando o `.exe`
@@ -143,8 +176,8 @@ O Electron já traz o que o app precisa: abrir processos, extrair ícones de
   `electron.exe` de desenvolvimento.
 
 Os dados ficam em `%APPDATA%\Covil\`: `library.json` com a biblioteca, `recusados.json` com as pastas
-escondidas na varredura, `config.json` com as configurações (chave da SteamGridDB, capa ao adicionar) e `covers\` com as capas e
-os ícones.
+escondidas na varredura, `config.json` com as configurações (chave da SteamGridDB, capa ao adicionar, jogos novos e pastas
+vigiadas), `vigia.json` com o que a vigia de jogos novos já viu e os achados novos, e `covers\` com as capas e os ícones.
 
 > O app se chamava **Biblioteca** e guardava tudo em `%APPDATA%\Biblioteca\`. Na primeira abertura como Covil,
 > a biblioteca, as pastas escondidas e as capas são copiadas para `%APPDATA%\Covil\` (só se a pasta nova ainda
@@ -237,7 +270,7 @@ a cópia antes de terminar.
 ## Outros comandos
 
 ```powershell
-npm test           # testes do escaneamento, das capas, dos textos e da migração de %APPDATA%\Biblioteca
+npm test           # testes do escaneamento, das capas, dos jogos novos, dos textos e da migração de %APPDATA%\Biblioteca
 npm run icones     # gera .ico e PNGs a partir de build/logo.svg
 npm run typecheck  # TypeScript
 npm run build      # só compila (out/)
@@ -251,11 +284,12 @@ src/main/       processo principal: janela, IPC, biblioteca (store.ts),
                 escaneamento (scanner.ts), varredura do PC (full-scan*.ts, num
                 worker_thread), abrir e acompanhar jogos (launcher.ts), achar
                 o launcher da loja (launcher-detect.ts), capas (covers.ts),
-                configurações (settings.ts) e abrir com o Windows (startup.ts)
+                configurações (settings.ts), abrir com o Windows (startup.ts) e
+                vigia de jogos novos (vigia.ts, vigia-main.ts)
 src/preload/    ponte segura entre a janela e o processo principal
 src/renderer/   interface em React (grade, editar, escanear)
 src/shared/     tipos e regras puras (scan-rules.ts, full-scan-rules.ts, launcher-rules.ts,
-                cover-rules.ts, startup-rules.ts, format.ts), testadas em tests/
+                cover-rules.ts, startup-rules.ts, vigia-rules.ts, format.ts), testadas em tests/
 build/installer.nsh  trecho do instalador NSIS: o desinstalador apaga a entrada de inicialização
 ```
 
@@ -292,6 +326,16 @@ por `;`), para testar a varredura sem percorrer os discos de verdade:
 
 ```powershell
 $env:COVIL_VARRER = "C:\teste\D;C:\teste\E"; npm run dev
+```
+
+Para testar os jogos novos sem esperar minutos nem mexer nas lojas de verdade:
+`COVIL_VIGIA_RAPIDA=1` (pasta "pronta" depois de 6 s parada, conferida a cada
+10 s), `COVIL_STEAM` troca a pasta da Steam e `COVIL_PROGRAMDATA` troca o
+`C:\ProgramData` (Epic e Riot). Use pastas de teste fora do `AppData` (as
+pastas sugeridas pulam o `AppData`):
+
+```powershell
+$env:COVIL_DADOS = "C:\teste\dados"; $env:COVIL_STEAM = "C:\teste\Steam"; $env:COVIL_PROGRAMDATA = "C:\teste\PD"; $env:COVIL_VIGIA_RAPIDA = "1"; npm run dev
 ```
 
 Os nomes antigos (`BIBLIOTECA_DADOS`, `BIBLIOTECA_VARRER`) continuam valendo.

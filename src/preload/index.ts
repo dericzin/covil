@@ -1,5 +1,14 @@
 import { contextBridge, ipcRenderer } from "electron";
-import type { CoverBatchEvent, FullScanEvent, Game, LauncherApi, UpdateState } from "../shared/types.ts";
+import type {
+  Achado,
+  Chegada,
+  CoverBatchEvent,
+  FullScanEvent,
+  Game,
+  LauncherApi,
+  UpdateState,
+  VigiaState,
+} from "../shared/types.ts";
 
 const api: LauncherApi = {
   listGames: () => ipcRenderer.invoke("games:list"),
@@ -61,6 +70,29 @@ const api: LauncherApi = {
   },
   getStartup: () => ipcRenderer.invoke("startup:get"),
   setStartup: (on, minimized) => ipcRenderer.invoke("startup:set", on, minimized),
+  getWatch: () => ipcRenderer.invoke("vigia:get"),
+  setWatchOn: (on) => ipcRenderer.invoke("vigia:set-on", on),
+  addWatchFolder: (folder) => ipcRenderer.invoke("vigia:add-folder", folder),
+  removeWatchFolder: (folder) => ipcRenderer.invoke("vigia:remove-folder", folder),
+  checkWatchNow: () => ipcRenderer.invoke("vigia:check"),
+  onWatchState: (cb) => {
+    const fn = (_e: unknown, s: VigiaState) => cb(s);
+    ipcRenderer.on("vigia:state", fn);
+    return () => ipcRenderer.removeListener("vigia:state", fn);
+  },
+  listFinds: () => ipcRenderer.invoke("vigia:finds"),
+  importFinds: (items) => ipcRenderer.invoke("vigia:import", items),
+  rejectFinds: (keys) => ipcRenderer.invoke("vigia:reject", keys),
+  onFindsChanged: (cb) => {
+    const fn = (_e: unknown, finds: Achado[]) => cb(finds);
+    ipcRenderer.on("vigia:achados", fn);
+    return () => ipcRenderer.removeListener("vigia:achados", fn);
+  },
+  onArrivals: (cb) => {
+    const fn = (_e: unknown, games: Chegada[]) => cb(games);
+    ipcRenderer.on("vigia:chegaram", fn);
+    return () => ipcRenderer.removeListener("vigia:chegaram", fn);
+  },
   updateState: () => ipcRenderer.invoke("update:get"),
   onUpdateState: (cb) => {
     const fn = (_e: unknown, s: UpdateState) => cb(s);

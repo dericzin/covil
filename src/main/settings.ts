@@ -11,6 +11,10 @@ interface Config {
   steamGridDbKey?: { cifrada: boolean; valor: string };
   /** Buscar a capa sozinho ao adicionar um jogo. Ausente: ligado. */
   capaAoAdicionar?: boolean;
+  /** Pôr jogos novos no Covil sozinho (vigia). Ausente: ligado. */
+  vigia?: boolean;
+  /** Pastas de jogos vigiadas. Ausente: ainda não escolhidas (usa as sugeridas). */
+  pastasVigiadas?: string[];
 }
 
 let config: Config | null = null;
@@ -64,4 +68,22 @@ export function capaAoAdicionar(): boolean {
 
 export function gravarCapaAoAdicionar(ligado: boolean): void {
   salvar({ ...ler(), capaAoAdicionar: ligado });
+}
+
+export function vigiaLigada(): boolean {
+  return ler().vigia !== false;
+}
+
+export function gravarVigiaLigada(ligado: boolean): void {
+  salvar({ ...ler(), vigia: ligado });
+}
+
+/** null: o usuário nunca escolheu (primeira vez usa as pastas sugeridas). */
+export function pastasVigiadas(): string[] | null {
+  const p = ler().pastasVigiadas;
+  return Array.isArray(p) ? p.filter((x) => typeof x === "string" && !!x) : null;
+}
+
+export function gravarPastasVigiadas(pastas: string[]): void {
+  salvar({ ...ler(), pastasVigiadas: pastas });
 }

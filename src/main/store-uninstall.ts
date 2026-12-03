@@ -36,9 +36,12 @@ function lerTexto(arquivo: string): string | null {
   }
 }
 
-/** Pasta da Steam, se instalada (HKCU\Software\Valve\Steam\SteamPath). */
-async function pastaDaSteam(): Promise<string | null> {
-  const p = await lerRegistro("HKCU\\Software\\Valve\\Steam", "SteamPath");
+/**
+ * Pasta da Steam, se instalada (HKCU\Software\Valve\Steam\SteamPath).
+ * COVIL_STEAM troca por uma pasta (testes).
+ */
+export async function pastaDaSteam(): Promise<string | null> {
+  const p = process.env.COVIL_STEAM || (await lerRegistro("HKCU\\Software\\Valve\\Steam", "SteamPath"));
   if (!p) return null;
   const pasta = path.normalize(p);
   return fs.existsSync(path.join(pasta, "steam.exe")) ? pasta : null;

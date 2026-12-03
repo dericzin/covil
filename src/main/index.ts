@@ -38,6 +38,7 @@ import { capaAoAdicionar, chaveSteamGridDb, gravarCapaAoAdicionar, gravarChaveSt
 import { chaveSteamGridDbValida } from "../shared/cover-rules.ts";
 import { gravarInicializacao, lerInicializacao } from "./startup.ts";
 import { abertoEscondido } from "../shared/startup-rules.ts";
+import { iniciarVigia, pararVigia } from "./vigia-main.ts";
 import icone from "../../build/icon.ico?asset";
 
 app.setName("Covil");
@@ -163,14 +164,7 @@ function registrarIpc(): void {
     return r.canceled ? null : (r.filePaths[0] ?? null);
   });
 
-  ipcMain.handle("games:add", async (_e, novos: NewGame[]) => {
-    const criados = store.adicionar(novos);
-    await Promise.all(criados.map((g) => extrairIcone(g.id, g.exePath)));
-    avisarBiblioteca();
-    // Capa certa em segundo plano: a importação não espera por ela.
-    if (criados.length && capaAoAdicionar()) buscarCapaAoAdicionar(criados.map((g) => g.id));
-    return criados.map((g) => store.obter(g.id));
-  });
+  ipcMain.handle("games:add", (_e, novos: NewGame[]) => adicionarJogos(novos));
 
   ipcMain.handle("games:update", async (_e, id: string, patch: GamePatch) => {
     const anterior = store.obter(id);
@@ -410,6 +404,16 @@ function registrarIpc(): void {
   });
 }
 
+/** Põe no Covil com ícone do .exe e capa automática (em segundo plano). */
+async function adicionarJogos(novos: NewGame[]): Promise<Game[]> {
+  const criados = store.adicionar(novos);
+  await Promise.all(criados.map((g) => extrairIcone(g.id, g.exePath)));
+  avisarBiblioteca();
+  // Capa certa em segundo plano: a importação não espera por ela.
+  if (criados.length && capaAoAdicionar()) buscarCapaAoAdicionar(criados.map((g) => g.id));
+  return criados.map((g) => store.obter(g.id));
+}
+
 /** Liga a capa nova ao jogo e apaga a antiga (null volta para o ícone). */
 function trocarCapa(id: string, nova: string | null): Game {
   const antiga = store.obter(id).cover;
@@ -555,6 +559,7 @@ if (!app.requestSingleInstanceLock()) {
       procurarDesinstaladoresQueFaltam();
     }, 1500);
     iniciarAtualizador(() => janela);
+    iniciarVigia({ janela: () => janela, adicionar: adicionarJogos, icone });
     app.on("activate", () => {
       if (BrowserWindow.getAllWindows().length === 0) criarJanela();
     });
@@ -567,6 +572,7 @@ if (!app.requestSingleInstanceLock()) {
     cancelarVarredura();
     cancelarLote();
     cancelarCapaAoAdicionar();
+    pararVigia();
     const agora = new Date();
     for (const { id, inicio } of encerrarAcompanhamento()) {
       store.registrarSessao(id, inicio, agora);
