@@ -6,6 +6,8 @@ import type { Game } from "../shared/types.ts";
 import { separarArgumentos } from "../shared/scan-rules.ts";
 import { aspasPS } from "../shared/powershell.ts";
 import { abrePorEndereco, NOME_DO_LAUNCHER } from "../shared/launcher-rules.ts";
+import { pidsDaPasta } from "../shared/acompanhar-rules.ts";
+import { acompanharPasta, listarProcessos } from "./processos.ts";
 
 // Abre o jogo e acompanha enquanto ele roda.
 //
@@ -14,12 +16,12 @@ import { abrePorEndereco, NOME_DO_LAUNCHER } from "../shared/launcher-rules.ts";
 // acompanhamento continua enquanto houver algum processo rodando a partir da
 // pasta do jogo. Processos como administrador não mostram o caminho para um
 // app comum; nesse caso vale o processo aberto pelo PowerShell (-Wait).
+// Como olhar sem pesar no jogo: src/shared/acompanhar-rules.ts.
 //
 // Jogos de loja (LoL pelo Riot Client, Epic, Steam) abrem pelo launcher deles
 // (game.launchVia) e o tempo conta só quando algum processo da pasta do jogo
 // aparece: o launcher em si fica aberto sempre e não é jogar.
 
-const INTERVALO_MS = 5000;
 const TOLERANCIA_INICIO_MS = 4000;
 /** Quanto esperar o launcher abrir o jogo (login, atualização) antes de desistir. */
 const ESPERA_PELO_LAUNCHER_MS = 15 * 60 * 1000;
@@ -49,26 +51,6 @@ function esperar(ms: number) {
   return new Promise((r) => setTimeout(r, ms));
 }
 
-/** Caminhos de todos os processos visíveis para o usuário atual. */
-function caminhosDosProcessos(): Promise<string[]> {
-  return new Promise((resolve) => {
-    execFile(
-      "powershell.exe",
-      [
-        "-NoProfile",
-        "-NonInteractive",
-        "-Command",
-        "Get-CimInstance Win32_Process | ForEach-Object { $_.ExecutablePath } | Where-Object { $_ }",
-      ],
-      { windowsHide: true, maxBuffer: 8 * 1024 * 1024 },
-      (err, stdout) => {
-        if (err) return resolve([]);
-        resolve(stdout.split(/\r?\n/).map((s) => s.trim()).filter(Boolean));
-      },
-    );
-  });
-}
-
 /**
  * Pasta vigiada: a do jogo na loja (LoL: C:\Riot Games\League of Legends, e não
  * a do Riot Client, que fica aberto sempre) ou a do .exe; nunca uma rasa demais (ex.: "D:\").
@@ -80,19 +62,14 @@ function pastaVigiada(game: Game): string | null {
   return dir.toLowerCase() + path.sep;
 }
 
-async function algoDaPastaRodando(pasta: string): Promise<boolean> {
-  const caminhos = await caminhosDosProcessos();
-  return caminhos.some((c) => c.toLowerCase().startsWith(pasta));
-}
-
 /** Tem algum processo aberto de dentro desta pasta (ou o jogo está sendo acompanhado)? */
 export async function jogoAberto(game: Game, pastaDoJogo: string): Promise<boolean> {
   if (sessoes.has(game.id)) return true;
   const pastas = [pastaVigiada(game), pastaDoJogo.toLowerCase().replace(/[\\/]+$/, "") + path.sep].filter(
     (p): p is string => !!p,
   );
-  const caminhos = await caminhosDosProcessos();
-  return caminhos.some((c) => pastas.some((p) => c.toLowerCase().startsWith(p)));
+  const processos = await listarProcessos();
+  return pastas.some((p) => pidsDaPasta(processos, p).length > 0);
 }
 
 /** Nomes de todos os processos (aparecem até os de administrador, que escondem o caminho). */
@@ -239,10 +216,13 @@ export async function jogar(
     const pasta = cancelado ? null : pastaVigiada(game);
     if (pasta) {
       await esperar(TOLERANCIA_INICIO_MS);
-      while (await algoDaPastaRodando(pasta)) {
-        fim = new Date();
-        await esperar(INTERVALO_MS);
-      }
+      await acompanharPasta({
+        pasta,
+        faltasParaFechar: 1,
+        continuar: () => sessoes.get(game.id) === sessao,
+        desistir: () => true, // o .exe já fechou: sem nada na pasta, acabou
+        aoVer: () => (fim = new Date()),
+      });
     }
     terminar(inicio, fim, !cancelado);
   })();
@@ -264,23 +244,22 @@ async function acompanharPeloLauncher(
   const limite = Date.now() + ESPERA_PELO_LAUNCHER_MS;
   let visto: Date | null = null;
   let fim = new Date();
-  let faltas = 0;
-  while (pasta && sessoes.get(game.id) === sessao) {
-    if (await algoDaPastaRodando(pasta)) {
-      if (!visto) {
-        visto = new Date();
-        sessao.inicio = visto;
-        sessao.contando = true;
-      }
-      fim = new Date();
-      faltas = 0;
-    } else if (visto) {
-      // Duas olhadas sem nada: fechou (uma só pode ser a troca do cliente pela partida).
-      if (++faltas >= 2) break;
-    } else if (Date.now() > limite) {
-      break; // nunca abriu: não conta
-    }
-    await esperar(INTERVALO_MS);
+  if (pasta) {
+    await acompanharPasta({
+      pasta,
+      // Duas listas sem nada: fechou (uma só pode ser a troca do cliente pela partida).
+      faltasParaFechar: 2,
+      continuar: () => sessoes.get(game.id) === sessao,
+      desistir: () => Date.now() > limite, // nunca abriu: não conta
+      aoVer: () => {
+        fim = new Date();
+        if (!visto) {
+          visto = fim;
+          sessao.inicio = visto;
+          sessao.contando = true;
+        }
+      },
+    });
   }
   terminar(visto ?? sessao.inicio, fim, !!visto);
 }

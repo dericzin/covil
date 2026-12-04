@@ -1,0 +1,86 @@
+// Como acompanhar um jogo aberto sem pesar no PC.
+//
+// Listar os processos do Windows custa caro (abre um PowerShell: quase 1 s de
+// CPU), e repetir isso a cada poucos segundos trava o jogo em PC fraco. Então a
+// lista completa só serve para achar o jogo; achado, o Covil guarda os PIDs e
+// só pergunta se eles continuam vivos, o que não abre processo nenhum. Quando
+// todos morrem, lista de novo para pegar a troca de processo (o cliente do LoL
+// vira a partida, o bootstrap vira o jogo).
+//
+// Regras puras, testadas em tests/acompanhar.test.mjs.
+
+/** De quanto em quanto tempo perguntar se os PIDs guardados continuam vivos. */
+export const OLHADA_MS = 5000;
+/** Intervalo entre as listas completas enquanto o jogo ainda não apareceu. */
+export const PROCURA_MS = 12000;
+
+export interface Processo {
+  pid: number;
+  caminho: string;
+}
+
+/** Linhas "pid|caminho do .exe". */
+export function lerProcessos(saida: string): Processo[] {
+  const processos: Processo[] = [];
+  for (const linha of saida.split(/\r?\n/)) {
+    const m = /^\s*(\d+)\|(.+?)\s*$/.exec(linha);
+    if (m && Number(m[1]) > 0) processos.push({ pid: Number(m[1]), caminho: m[2] });
+  }
+  return processos;
+}
+
+/** PIDs dos processos abertos de dentro da pasta (minúsculas, terminada em barra). */
+export function pidsDaPasta(processos: Processo[], pasta: string): number[] {
+  return processos.filter((p) => p.caminho.toLowerCase().startsWith(pasta)).map((p) => p.pid);
+}
+
+export interface Acompanhamento {
+  /** Processos do jogo que estavam vivos na última olhada. */
+  pids: number[];
+  /** O jogo já apareceu alguma vez. */
+  visto: boolean;
+  /** Listas completas seguidas sem nada, depois de o jogo ter aparecido. */
+  faltas: number;
+}
+
+export const ACOMPANHAMENTO_INICIAL: Acompanhamento = { pids: [], visto: false, faltas: 0 };
+
+export type Olhada =
+  /** Quais dos PIDs guardados continuam vivos (olhada barata). */
+  | { tipo: "vivos"; vivos: number[] }
+  /** PIDs da pasta numa lista completa; desistir = não esperar mais o jogo aparecer. */
+  | { tipo: "lista"; pids: number[]; desistir: boolean };
+
+export interface Passo {
+  estado: Acompanhamento;
+  fazer: "vivos" | "lista" | "encerrar";
+  /** Quanto esperar antes de fazer. */
+  esperaMs: number;
+}
+
+/** faltasParaFechar: quantas listas vazias seguidas até dar o jogo como fechado. */
+export function proximoPasso(estado: Acompanhamento, olhada: Olhada, faltasParaFechar: number): Passo {
+  if (olhada.tipo === "vivos") {
+    const pids = estado.pids.filter((p) => olhada.vivos.includes(p));
+    // Morreu tudo: lista na hora, pode ter sido a troca de processo.
+    return pids.length
+      ? { estado: { ...estado, pids, faltas: 0 }, fazer: "vivos", esperaMs: OLHADA_MS }
+      : { estado: { ...estado, pids }, fazer: "lista", esperaMs: 0 };
+  }
+  if (olhada.pids.length) {
+    return { estado: { pids: olhada.pids, visto: true, faltas: 0 }, fazer: "vivos", esperaMs: OLHADA_MS };
+  }
+  if (estado.visto) {
+    const faltas = estado.faltas + 1;
+    return {
+      estado: { pids: [], visto: true, faltas },
+      fazer: faltas >= faltasParaFechar ? "encerrar" : "lista",
+      esperaMs: faltas >= faltasParaFechar ? 0 : OLHADA_MS,
+    };
+  }
+  return {
+    estado: { ...estado, pids: [] },
+    fazer: olhada.desistir ? "encerrar" : "lista",
+    esperaMs: olhada.desistir ? 0 : PROCURA_MS,
+  };
+}
