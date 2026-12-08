@@ -10,20 +10,35 @@ import {
 
 // Processos do Windows (sem Electron, para dar para testar com o Node).
 
-/** PID e caminho dos processos visíveis para o usuário atual. Caro: abre um PowerShell. */
+// Pergunta o caminho com PROCESS_QUERY_LIMITED_INFORMATION (0x1000). O WMI
+// (Win32_Process.ExecutablePath) e o Get-Process devolvem vazio para jogo
+// protegido (ex.: TFT), e ele parecia fechado. As funções do Windows são
+// declaradas em memória: o Add-Type chamaria o compilador a cada lista.
+const SCRIPT_DA_LISTA = [
+  // UTF-8: sem isso, pasta com acento chega trocada e o jogo não é achado.
+  "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8",
+  "$m = [AppDomain]::CurrentDomain.DefineDynamicAssembly((New-Object Reflection.AssemblyName 'Covil'), 'Run').DefineDynamicModule('Covil')",
+  "$t = $m.DefineType('Nativo', 'Public')",
+  "function Declarar($nome, $volta, $tipos) { $t.DefinePInvokeMethod($nome, 'kernel32.dll', 'Public,Static,PinvokeImpl', 'Standard', $volta, [Type[]]$tipos, 'Winapi', 'Unicode').SetImplementationFlags('PreserveSig') }",
+  "Declarar 'OpenProcess' ([IntPtr]) @([int], [bool], [int])",
+  "Declarar 'QueryFullProcessImageNameW' ([bool]) @([IntPtr], [int], [Text.StringBuilder], [int].MakeByRefType())",
+  "Declarar 'CloseHandle' ([bool]) @([IntPtr])",
+  "$n = $t.CreateType()",
+  "$s = New-Object Text.StringBuilder 32768",
+  "foreach ($p in [Diagnostics.Process]::GetProcesses()) { " +
+    "$h = $n::OpenProcess(0x1000, $false, $p.Id); " +
+    "if ($h -eq [IntPtr]::Zero) { continue }; " +
+    "$c = $s.Capacity; " +
+    "if ($n::QueryFullProcessImageNameW($h, 0, $s, [ref]$c)) { '{0}|{1}' -f $p.Id, $s.ToString() }; " +
+    "[void]$n::CloseHandle($h) }",
+].join("; ");
+
+/** PID e caminho dos processos que o Windows deixa consultar. Caro: abre um PowerShell. */
 export function listarProcessos(): Promise<Processo[]> {
   return new Promise((resolve) => {
     execFile(
       "powershell.exe",
-      [
-        "-NoProfile",
-        "-NonInteractive",
-        "-Command",
-        // UTF-8: sem isso, pasta com acento chega trocada e o jogo não é achado.
-        "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; " +
-          "Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath } | " +
-          "ForEach-Object { '{0}|{1}' -f $_.ProcessId, $_.ExecutablePath }",
-      ],
+      ["-NoProfile", "-NonInteractive", "-Command", SCRIPT_DA_LISTA],
       { windowsHide: true, maxBuffer: 8 * 1024 * 1024 },
       (err, stdout) => resolve(err ? [] : lerProcessos(stdout)),
     );

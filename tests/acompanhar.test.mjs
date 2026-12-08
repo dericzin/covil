@@ -9,7 +9,7 @@ import {
   pidsDaPasta,
   proximoPasso,
 } from "../src/shared/acompanhar-rules.ts";
-import { acompanharPasta, processoVivo } from "../src/main/processos.ts";
+import { acompanharPasta, listarProcessos, processoVivo } from "../src/main/processos.ts";
 
 const PASTA = "c:\\riot games\\league of legends\\";
 const lista = (pids, desistir = false) => ({ tipo: "lista", pids, desistir });
@@ -82,6 +82,11 @@ test("o laço não lista processos enquanto o jogo está vivo", async () => {
   assert.equal(listou, 5);
   assert.equal(viu, 102);
   assert.equal(esperas[0], PROCURA_MS);
+});
+
+test("a lista de verdade traz o pid e o caminho do próprio Node", { skip: process.platform !== "win32" }, async () => {
+  const eu = (await listarProcessos()).find((p) => p.pid === process.pid);
+  assert.equal(eu?.caminho.toLowerCase(), process.execPath.toLowerCase());
 });
 
 test("processoVivo reconhece o próprio processo e um PID que não existe", () => {
