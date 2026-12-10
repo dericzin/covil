@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import type { LaunchVia } from "../shared/types.ts";
+import type { Game, LaunchVia } from "../shared/types.ts";
 import {
   clientesRiot,
   detectarEpic,
@@ -9,10 +9,12 @@ import {
   lerManifestoSteam,
   pastaDoProdutoRiot,
   pastaSteam,
+  relocarRiot,
   separarProdutoRiot,
   type InstalacaoRiot,
   type ManifestoEpic,
   type ProdutoRiot,
+  type Relocacao,
 } from "../shared/launcher-rules.ts";
 
 // Lê do disco o que as lojas deixam instalado e pergunta às regras puras
@@ -107,4 +109,18 @@ export function detectarLauncher(exePath: string, args = "", raizes: Raizes = ra
     /* qualquer erro de leitura: abre o .exe como sempre */
   }
   return null;
+}
+
+/** Jogo da Riot que mudou de pasta: o que atualizar (null: nada). */
+export function relocarJogoRiot(
+  game: Pick<Game, "exePath" | "workingDir" | "uninstallerPath" | "launchVia">,
+  raizes: Raizes = raizesPadrao(),
+): Relocacao | null {
+  const via = game.launchVia;
+  if (!via || via.kind !== "riot" || fs.existsSync(via.watchDir)) return null; // sem ler a metadata à toa
+  try {
+    return relocarRiot(game, lerInstalacaoRiot(raizes.riot), (p) => fs.existsSync(p));
+  } catch {
+    return null;
+  }
 }

@@ -101,10 +101,10 @@ export function GameCard({ game, rodando, onJogar, onEditar, onFavoritar, onMenu
         </button>
         <button
           className={rodando ? "jogar-redondo rodando" : "jogar-redondo"}
-          title={rodando ? "Rodando" : "Jogar"}
+          title={rodando ? "Já está aberto" : "Jogar"}
           aria-label={rodando ? `${game.name} está rodando` : `Jogar ${game.name}`}
-          onClick={onJogar}
-          disabled={rodando}
+          onClick={rodando ? undefined : onJogar}
+          aria-disabled={rodando}
         >
           {rodando ? <span className="pulso" /> : <IconePlay tamanho={13} />}
         </button>
@@ -144,10 +144,10 @@ export function GameRow({ game, rodando, onJogar, onEditar, onFavoritar, onMenu 
       </button>
       <button
         className={rodando ? "jogar-redondo rodando" : "jogar-redondo"}
-        title={rodando ? "Rodando" : "Jogar"}
+        title={rodando ? "Já está aberto" : "Jogar"}
         aria-label={rodando ? `${game.name} está rodando` : `Jogar ${game.name}`}
-        onClick={onJogar}
-        disabled={rodando}
+        onClick={rodando ? undefined : onJogar}
+        aria-disabled={rodando}
       >
         {rodando ? <span className="pulso" /> : <IconePlay tamanho={13} />}
       </button>

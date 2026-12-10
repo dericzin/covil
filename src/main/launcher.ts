@@ -6,7 +6,8 @@ import type { Game } from "../shared/types.ts";
 import { separarArgumentos } from "../shared/scan-rules.ts";
 import { aspasPS } from "../shared/powershell.ts";
 import { abrePorEndereco, NOME_DO_LAUNCHER } from "../shared/launcher-rules.ts";
-import { pidsDaPasta } from "../shared/acompanhar-rules.ts";
+import { pidsDaPasta, type Processo } from "../shared/acompanhar-rules.ts";
+import { SESSAO_MINIMA_MS } from "../shared/detectar-rules.ts";
 import { acompanharPasta, listarProcessos } from "./processos.ts";
 
 // Abre o jogo e acompanha enquanto ele roda.
@@ -55,7 +56,7 @@ function esperar(ms: number) {
  * Pasta vigiada: a do jogo na loja (LoL: C:\Riot Games\League of Legends, e não
  * a do Riot Client, que fica aberto sempre) ou a do .exe; nunca uma rasa demais (ex.: "D:\").
  */
-function pastaVigiada(game: Game): string | null {
+export function pastaVigiada(game: Game): string | null {
   const dir = path.resolve(game.launchVia?.watchDir || path.dirname(game.exePath));
   const partes = dir.split(path.sep).filter(Boolean);
   if (partes.length < 2) return null;
@@ -162,6 +163,14 @@ export async function jogar(
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   if (sessoes.has(game.id)) return { ok: false, error: "Esse jogo já tá aberto." };
   const via = game.launchVia ?? null;
+  // Pasta do jogo sumiu: o launcher abriria, mas o tempo nunca contaria
+  // (ficava "Rodando" à toa por 15 min esperando um processo que não vem).
+  if (via?.watchDir && !fs.existsSync(via.watchDir)) {
+    return {
+      ok: false,
+      error: `Não achei o ${via.name} em ${via.watchDir}. Ele foi desinstalado ou mudou de lugar?`,
+    };
+  }
 
   let saida: Promise<number | null> | null = null;
   if (via && abrePorEndereco(via)) {
@@ -228,6 +237,43 @@ export async function jogar(
   })();
 
   return { ok: true };
+}
+
+/**
+ * Jogo aberto por fora do Covil (pela Steam, por atalho...), percebido pelo
+ * detector: passa a acompanhar como se tivesse sido aberto pelo "Jogar". O
+ * tempo conta desde o início do processo. Devolve false se já estava acompanhando.
+ */
+export function adotar(
+  game: Game,
+  inicio: Date,
+  pids: number[],
+  aoMudar: () => void,
+  aoTerminar: FimDeSessao,
+  listar?: () => Promise<Processo[]>,
+): boolean {
+  const pasta = pastaVigiada(game);
+  if (sessoes.has(game.id) || !pasta || !pids.length) return false;
+  const sessao: Sessao = { inicio, contando: true };
+  sessoes.set(game.id, sessao);
+  aoMudar();
+  let fim = new Date();
+  void acompanharPasta({
+    pasta,
+    pids,
+    // Duas listas sem nada: fechou (uma só pode ser a troca de processo).
+    faltasParaFechar: 2,
+    continuar: () => sessoes.get(game.id) === sessao,
+    desistir: () => true,
+    aoVer: () => (fim = new Date()),
+    listar,
+  }).then(() => {
+    if (sessoes.get(game.id) !== sessao) return; // já contado ao fechar o Covil
+    sessoes.delete(game.id);
+    aoTerminar(game.id, sessao.inicio, fim, fim.getTime() - sessao.inicio.getTime() >= SESSAO_MINIMA_MS);
+    aoMudar();
+  });
+  return true;
 }
 
 /**

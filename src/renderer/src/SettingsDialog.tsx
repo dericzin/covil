@@ -17,6 +17,7 @@ interface Props {
 export function SettingsDialog({ onFechar, onAviso, semCapa, buscandoCapas, onBuscarCapas }: Props) {
   const [temChave, setTemChave] = useState(false);
   const [capaSozinha, setCapaSozinha] = useState(true);
+  const [detectar, setDetectar] = useState(true);
   const [chave, setChave] = useState("");
   const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
@@ -25,6 +26,7 @@ export function SettingsDialog({ onFechar, onAviso, semCapa, buscandoCapas, onBu
     void api.getSettings().then((s) => {
       setTemChave(s.steamGridDbKey);
       setCapaSozinha(s.autoCover);
+      setDetectar(s.detectOutside);
     });
   }, []);
 
@@ -128,6 +130,27 @@ export function SettingsDialog({ onFechar, onAviso, semCapa, buscandoCapas, onBu
             </button>
           </form>
           {erro && <p className="erro">{erro}</p>}
+        </section>
+
+        <section>
+          <h3>Tempo de jogo</h3>
+          <label className="config-linha caixa">
+            <div>
+              <strong>Contar jogo aberto fora do Covil</strong>
+              <small>
+                Jogo da biblioteca aberto pela Steam, por atalho ou pelo launcher da loja também conta, desde a hora em
+                que abriu.
+              </small>
+            </div>
+            <input
+              type="checkbox"
+              checked={detectar}
+              onChange={(e) => {
+                setDetectar(e.target.checked);
+                void api.setDetectOutside(e.target.checked);
+              }}
+            />
+          </label>
         </section>
 
         <JogosNovos onAviso={onAviso} />

@@ -9,7 +9,7 @@
 // Regras puras: recebem o que foi lido do disco (src/main/launcher-detect.ts)
 // e decidem. Testadas em tests/launcher-rules.test.mjs.
 
-import type { LaunchVia } from "./types.ts";
+import type { Game, LaunchVia } from "./types.ts";
 
 /** Caminho comparável: barras invertidas, minúsculas, sem barra no fim. */
 export function normalizarCaminho(p: string): string {
@@ -126,6 +126,47 @@ export function detectarRiot(exePath: string, args: string, inst: InstalacaoRiot
     .filter((p) => p.installDir && dentroDe(exePath, p.installDir))
     .sort((a, b) => normalizarCaminho(b.installDir).length - normalizarCaminho(a.installDir).length);
   return candidatos[0] ? viaRiot(candidatos[0], inst) : null;
+}
+
+/** O que muda num jogo da Riot que mudou de pasta. */
+export type Relocacao = Partial<Pick<Game, "exePath" | "workingDir" | "uninstallerPath">> & { launchVia: LaunchVia };
+
+/**
+ * Jogo da Riot que mudou de lugar (ex.: League of Legends movido de C: para D:
+ * com o Riot Client ainda em C:). A pasta gravada não existe mais; a nova vem da
+ * metadata da Riot, achada pelo produto dos argumentos (não pelo caminho, que
+ * está velho). Os caminhos que estavam dentro da pasta velha passam para a
+ * nova, se o arquivo existir lá. null: nada a mudar (ou não dá para saber).
+ */
+export function relocarRiot(
+  game: Pick<Game, "exePath" | "workingDir" | "uninstallerPath" | "launchVia">,
+  inst: InstalacaoRiot,
+  existe: (caminho: string) => boolean,
+): Relocacao | null {
+  const via = game.launchVia;
+  if (!via || via.kind !== "riot" || !via.watchDir || existe(via.watchDir)) return null;
+  const pedido = argumentosRiot(via.args);
+  if (!pedido) return null;
+  const p = inst.produtos.find((x) => x.product === pedido.product && x.patchline === pedido.patchline);
+  if (!p || normalizarCaminho(p.installDir) === normalizarCaminho(via.watchDir) || !existe(p.installDir)) return null;
+
+  const nova = viaRiot(p, inst) ?? { ...via, watchDir: p.installDir.replace(/\//g, "\\").replace(/\\+$/, "") };
+  const velha = via.watchDir.replace(/\//g, "\\").replace(/\\+$/, "");
+  const trocar = (caminho: string | null | undefined): string | undefined => {
+    if (!caminho || !dentroDe(caminho, velha)) return undefined;
+    const novo = nova.watchDir + caminho.replace(/\//g, "\\").slice(velha.length);
+    return existe(novo) ? novo : undefined;
+  };
+
+  const r: Relocacao = { launchVia: nova };
+  const exe = trocar(game.exePath);
+  if (exe) r.exePath = exe;
+  const dir = trocar(game.workingDir);
+  if (dir) r.workingDir = dir;
+  else if (exe && dentroDe(game.workingDir, velha)) r.workingDir = ""; // vira a pasta do .exe novo
+  const unins = trocar(game.uninstallerPath);
+  if (unins) r.uninstallerPath = unins;
+  return r;
 }
 
 // ---------- Epic Games ----------

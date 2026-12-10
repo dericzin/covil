@@ -9,9 +9,21 @@ import { pastaParaApagar, type PodeApagar } from "../shared/delete-folder-rules.
 import { conferirPasta, tamanhoDaPasta } from "./delete-folder.ts";
 import * as store from "./store.ts";
 import { escanear } from "./scanner.ts";
-import { encerrarAcompanhamento, jogar, jogoAberto, nomesDosProcessos, rodando } from "./launcher.ts";
+import {
+  adotar,
+  encerrarAcompanhamento,
+  jogar,
+  jogoAberto,
+  nomesDosProcessos,
+  pastaVigiada,
+  rodando,
+  type FimDeSessao,
+} from "./launcher.ts";
+import { iniciarDetector, type Detector } from "./detector.ts";
+import { criarListaContinua, type ListaContinua } from "./processos.ts";
+import { inicioDaSessao } from "../shared/detectar-rules.ts";
 import { acharDesinstalador } from "./uninstall-finder.ts";
-import { detectarLauncher } from "./launcher-detect.ts";
+import { detectarLauncher, relocarJogoRiot } from "./launcher-detect.ts";
 import {
   abrirDesinstalador,
   acompanharDesinstalacao,
@@ -37,7 +49,15 @@ import {
   loteRodando,
   testarChaveSteamGridDb,
 } from "./covers.ts";
-import { capaAoAdicionar, chaveSteamGridDb, gravarCapaAoAdicionar, gravarChaveSteamGridDb, pastasVigiadas } from "./settings.ts";
+import {
+  capaAoAdicionar,
+  chaveSteamGridDb,
+  detectarLigado,
+  gravarCapaAoAdicionar,
+  gravarChaveSteamGridDb,
+  gravarDetectarLigado,
+  pastasVigiadas,
+} from "./settings.ts";
 import { chaveSteamGridDbValida } from "../shared/cover-rules.ts";
 import { gravarInicializacao, lerInicializacao } from "./startup.ts";
 import { abertoEscondido } from "../shared/startup-rules.ts";
@@ -119,6 +139,62 @@ function avisarBiblioteca(): void {
 
 function avisarRodando(): void {
   janela?.webContents.send("running-changed", rodando());
+}
+
+const fimDeSessao: FimDeSessao = (id, inicio, fim, contar) => {
+  if (contar) store.registrarSessao(id, inicio, fim);
+  avisarBiblioteca();
+  // Detector desligado com jogo percebido aberto: a lista ficou só para ele.
+  if (!detector && !rodando().length) {
+    listaContinua?.fechar();
+    listaContinua = null;
+  }
+};
+
+// ---------- Jogo aberto por fora do Covil ----------
+// O detector olha os processos de tempos em tempos (num PowerShell que fica
+// aberto, para não pesar) e, achando um jogo da biblioteca, o launcher.ts
+// passa a acompanhar como se tivesse sido aberto pelo "Jogar".
+
+let detector: Detector | null = null;
+let listaContinua: ListaContinua | null = null;
+
+function ligarDetector(): void {
+  if (detector) return;
+  const lista = (listaContinua ??= criarListaContinua());
+  detector = iniciarDetector({
+    alvos: () =>
+      store
+        .listar()
+        .filter((g) => !desinstalando(g.id))
+        .map((g) => ({ id: g.id, pasta: pastaVigiada(g) ?? "" }))
+        .filter((a) => !!a.pasta),
+    ocupados: rodando,
+    listar: () => lista.listar(),
+    aoAchar: (id, achado) => {
+      let game;
+      try {
+        game = store.obter(id);
+      } catch {
+        return; // removido no meio
+      }
+      const inicio = new Date(inicioDaSessao(achado.inicio, Date.now()));
+      if (adotar(game, inicio, achado.pids, avisarRodando, fimDeSessao, () => lista.listar())) {
+        store.marcarInicio(id, inicio);
+        avisarBiblioteca();
+      }
+    },
+  });
+}
+
+function desligarDetector(): void {
+  detector?.parar();
+  detector = null;
+  // Sessões percebidas que ainda estão abertas usam a lista: só fecha sem nenhuma.
+  if (!rodando().length) {
+    listaContinua?.fechar();
+    listaContinua = null;
+  }
 }
 
 async function extrairIcone(id: string, exePath: string): Promise<void> {
@@ -247,8 +323,19 @@ function registrarIpc(): void {
 
   ipcMain.handle(
     "settings:get",
-    (): Settings => ({ steamGridDbKey: !!chaveSteamGridDb(), autoCover: capaAoAdicionar() }),
+    (): Settings => ({
+      steamGridDbKey: !!chaveSteamGridDb(),
+      autoCover: capaAoAdicionar(),
+      detectOutside: detectarLigado(),
+    }),
   );
+
+  ipcMain.handle("settings:detect-outside", (_e, ligado: unknown) => {
+    if (typeof ligado !== "boolean") return;
+    gravarDetectarLigado(ligado);
+    if (ligado) ligarDetector();
+    else desligarDetector();
+  });
 
   ipcMain.handle("settings:auto-cover", (_e, ligado: unknown) => {
     if (typeof ligado === "boolean") gravarCapaAoAdicionar(ligado);
@@ -426,16 +513,19 @@ function registrarIpc(): void {
   ipcMain.handle("games:launch", async (_e, id: string) => {
     if (desinstalando(id)) return { ok: false, error: "Esse jogo tá sendo desinstalado." };
     let game = store.obter(id);
+    // Jogo da Riot movido de pasta (ex.: de C: para D:): segue para a pasta nova.
+    const relocado = relocarJogoRiot(game);
+    if (relocado) {
+      game = store.atualizar(id, relocado);
+      avisarBiblioteca();
+    }
     // Nunca conferido, ou o Riot Client mudou de lugar: confere agora.
     const via = game.launchVia;
     if (via === undefined || (via && via.kind === "riot" && !fs.existsSync(via.target))) {
       game = store.atualizar(id, { launchVia: detectarLauncher(game.exePath, game.args) });
       avisarBiblioteca();
     }
-    const r = await jogar(game, avisarRodando, (gid, inicio, fim, contar) => {
-      if (contar) store.registrarSessao(gid, inicio, fim);
-      avisarBiblioteca();
-    });
+    const r = await jogar(game, avisarRodando, fimDeSessao);
     if (r.ok) {
       store.marcarInicio(id, new Date());
       avisarBiblioteca();
@@ -612,9 +702,17 @@ function procurarDesinstaladoresQueFaltam(): void {
 function conferirLaunchers(): void {
   let mudou = false;
   for (const g of store.listar()) {
-    if (g.launchVia !== undefined) continue;
-    store.atualizar(g.id, { launchVia: detectarLauncher(g.exePath, g.args) });
-    mudou = true;
+    if (g.launchVia === undefined) {
+      store.atualizar(g.id, { launchVia: detectarLauncher(g.exePath, g.args) });
+      mudou = true;
+      continue;
+    }
+    // Jogo da Riot movido de pasta (ex.: de C: para D:): segue para a pasta nova.
+    const relocado = relocarJogoRiot(g);
+    if (relocado) {
+      store.atualizar(g.id, relocado);
+      mudou = true;
+    }
   }
   if (mudou) avisarBiblioteca();
 }
@@ -684,6 +782,7 @@ if (!app.requestSingleInstanceLock()) {
     }, 1500);
     iniciarAtualizador(() => janela);
     iniciarVigia({ janela: () => janela, adicionar: adicionarJogos, icone });
+    if (detectarLigado()) ligarDetector();
     app.on("activate", () => {
       if (BrowserWindow.getAllWindows().length === 0) criarJanela();
     });
@@ -697,6 +796,10 @@ if (!app.requestSingleInstanceLock()) {
     cancelarLote();
     cancelarCapaAoAdicionar();
     pararVigia();
+    detector?.parar();
+    detector = null;
+    listaContinua?.fechar();
+    listaContinua = null;
     const agora = new Date();
     for (const { id, inicio } of encerrarAcompanhamento()) {
       store.registrarSessao(id, inicio, agora);

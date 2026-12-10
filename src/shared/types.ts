@@ -173,6 +173,8 @@ export interface Settings {
   steamGridDbKey: boolean;
   /** Buscar a capa sozinho ao adicionar um jogo (ligado por padrão). */
   autoCover: boolean;
+  /** Perceber jogo aberto por fora do Covil (pela Steam, atalho...) e contar o tempo. */
+  detectOutside: boolean;
 }
 
 /** "Abrir o Covil quando o Windows iniciar", lido do registro do Windows. */
@@ -277,6 +279,7 @@ export interface LauncherApi {
   setSteamGridDbKey(key: string): Promise<{ ok: true } | { ok: false; error: string }>;
   openExternal(url: string): Promise<void>;
   setAutoCover(on: boolean): Promise<void>;
+  setDetectOutside(on: boolean): Promise<void>;
   /** Capas aplicadas sozinhas ao adicionar jogos (nomes dos jogos). */
   onAutoCovers(cb: (names: string[]) => void): () => void;
   getStartup(): Promise<StartupState>;

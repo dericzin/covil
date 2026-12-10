@@ -18,6 +18,7 @@ import {
   nomeDoProdutoRiot,
   pastaDoProdutoRiot,
   pastaSteam,
+  relocarRiot,
   separarProdutoRiot,
 } from "../src/shared/launcher-rules.ts";
 import { detectarLauncher } from "../src/main/launcher-detect.ts";
@@ -203,4 +204,61 @@ test("nomes e pastas dos jogos da Riot no escaneamento", async () => {
     sizeBytes: 1e9,
   });
   assert.ok(rc.score < 25, "o Riot Client não é sugerido como jogo");
+});
+
+// ---------- Jogo da Riot movido de pasta ----------
+
+const LOL_C = "C:\\Riot Games\\League of Legends";
+const LOL_D = "D:\\Riot Games\\League of Legends";
+const lolMovido = {
+  exePath: LOL_C + "\\Game\\League of Legends.exe",
+  workingDir: LOL_C + "\\Game",
+  uninstallerPath: null,
+  launchVia: {
+    kind: "riot",
+    target: "C:\\Riot Games\\Riot Client\\RiotClientServices.exe",
+    args: "--launch-product=league_of_legends --launch-patchline=live",
+    watchDir: LOL_C,
+    name: "League of Legends",
+  },
+};
+const riotEmD = {
+  produtos: [{ product: "league_of_legends", patchline: "live", installDir: "D:/Riot Games/League of Legends" }],
+  clientePadrao: "C:/Riot Games/Riot Client/RiotClientServices.exe",
+  clientePorPasta: {},
+};
+/** Só existe o que está em D: (e o Riot Client em C:). */
+const soEmD = (p) => /^d:/i.test(p) || /riot client/i.test(p);
+
+test("Riot: jogo movido de C: para D: segue para a pasta nova pelo produto", () => {
+  const r = relocarRiot(lolMovido, riotEmD, soEmD);
+  assert.equal(r.launchVia.watchDir, LOL_D);
+  assert.equal(r.launchVia.args, lolMovido.launchVia.args);
+  assert.equal(r.launchVia.target, "C:\\Riot Games\\Riot Client\\RiotClientServices.exe");
+  assert.equal(r.exePath, LOL_D + "\\Game\\League of Legends.exe");
+  assert.equal(r.workingDir, LOL_D + "\\Game");
+  assert.equal("uninstallerPath" in r, false);
+});
+
+test("Riot: TFT, mesmo produto do LoL com outra pasta gravada, também segue", () => {
+  const tft = { ...lolMovido, exePath: LOL_C + "\\LeagueClient.exe", workingDir: LOL_C };
+  const r = relocarRiot(tft, riotEmD, soEmD);
+  assert.equal(r.exePath, LOL_D + "\\LeagueClient.exe");
+  assert.equal(r.workingDir, LOL_D);
+});
+
+test("Riot: .exe que não existe na pasta nova fica como estava, mas a pasta vigiada muda", () => {
+  const r = relocarRiot(lolMovido, riotEmD, (p) => soEmD(p) && !/\.exe$/i.test(p) && !/\\game$/i.test(p));
+  assert.equal(r.launchVia.watchDir, LOL_D);
+  assert.equal("exePath" in r, false);
+  assert.equal("workingDir" in r, false);
+});
+
+test("Riot: sem mudar nada quando a pasta existe, o produto sumiu ou a pasta nova também não existe", () => {
+  assert.equal(relocarRiot(lolMovido, riotEmD, () => true), null);
+  assert.equal(relocarRiot(lolMovido, { ...riotEmD, produtos: [] }, soEmD), null);
+  assert.equal(relocarRiot(lolMovido, riotEmD, () => false), null);
+  assert.equal(relocarRiot({ ...lolMovido, launchVia: null }, riotEmD, soEmD), null);
+  const steam = { ...lolMovido, launchVia: { ...lolMovido.launchVia, kind: "steam" } };
+  assert.equal(relocarRiot(steam, riotEmD, soEmD), null);
 });

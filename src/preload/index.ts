@@ -66,6 +66,7 @@ const api: LauncherApi = {
   setSteamGridDbKey: (key) => ipcRenderer.invoke("settings:sgdb-key", key),
   openExternal: (url) => ipcRenderer.invoke("shell:open-external", url),
   setAutoCover: (on) => ipcRenderer.invoke("settings:auto-cover", on),
+  setDetectOutside: (on) => ipcRenderer.invoke("settings:detect-outside", on),
   onAutoCovers: (cb) => {
     const fn = (_e: unknown, names: string[]) => cb(names);
     ipcRenderer.on("covers:auto", fn);

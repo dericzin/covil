@@ -651,7 +651,7 @@ button {
   transition: transform 0.12s, background 0.12s;
 }
 
-.jogar-redondo:hover:not(:disabled) {
+.jogar-redondo:hover:not(.rodando) {
   background: var(--verde-claro);
   transform: scale(1.08);
 }

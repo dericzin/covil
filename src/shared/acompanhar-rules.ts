@@ -17,14 +17,19 @@ export const PROCURA_MS = 12000;
 export interface Processo {
   pid: number;
   caminho: string;
+  /** Quando o processo começou (ms desde 1970), se o Windows disse. */
+  inicio?: number;
 }
 
-/** Linhas "pid|caminho do .exe". */
+/** Linhas "pid|caminho do .exe" ou "pid|caminho|início em ms" (caminho no Windows não tem "|"). */
 export function lerProcessos(saida: string): Processo[] {
   const processos: Processo[] = [];
   for (const linha of saida.split(/\r?\n/)) {
-    const m = /^\s*(\d+)\|(.+?)\s*$/.exec(linha);
-    if (m && Number(m[1]) > 0) processos.push({ pid: Number(m[1]), caminho: m[2] });
+    const m = /^\s*(\d+)\|([^|]+?)(?:\|(\d+))?\s*$/.exec(linha);
+    if (!m || Number(m[1]) <= 0) continue;
+    const p: Processo = { pid: Number(m[1]), caminho: m[2]! };
+    if (m[3] && Number(m[3]) > 0) p.inicio = Number(m[3]);
+    processos.push(p);
   }
   return processos;
 }

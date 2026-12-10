@@ -1,4 +1,4 @@
-import { execFile } from "node:child_process";
+import { execFile, spawn, type ChildProcess } from "node:child_process";
 import {
   ACOMPANHAMENTO_INICIAL,
   lerProcessos,
@@ -14,7 +14,9 @@ import {
 // (Win32_Process.ExecutablePath) e o Get-Process devolvem vazio para jogo
 // protegido (ex.: TFT), e ele parecia fechado. As funções do Windows são
 // declaradas em memória: o Add-Type chamaria o compilador a cada lista.
-const SCRIPT_DA_LISTA = [
+// Na mesma consulta vem a hora em que o processo começou (GetProcessTimes),
+// para contar jogo aberto antes do Covil desde o começo.
+const DECLARACOES = [
   // UTF-8: sem isso, pasta com acento chega trocada e o jogo não é achado.
   "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8",
   "$m = [AppDomain]::CurrentDomain.DefineDynamicAssembly((New-Object Reflection.AssemblyName 'Covil'), 'Run').DefineDynamicModule('Covil')",
@@ -22,15 +24,31 @@ const SCRIPT_DA_LISTA = [
   "function Declarar($nome, $volta, $tipos) { $t.DefinePInvokeMethod($nome, 'kernel32.dll', 'Public,Static,PinvokeImpl', 'Standard', $volta, [Type[]]$tipos, 'Winapi', 'Unicode').SetImplementationFlags('PreserveSig') }",
   "Declarar 'OpenProcess' ([IntPtr]) @([int], [bool], [int])",
   "Declarar 'QueryFullProcessImageNameW' ([bool]) @([IntPtr], [int], [Text.StringBuilder], [int].MakeByRefType())",
+  "Declarar 'GetProcessTimes' ([bool]) @([IntPtr], [long].MakeByRefType(), [long].MakeByRefType(), [long].MakeByRefType(), [long].MakeByRefType())",
   "Declarar 'CloseHandle' ([bool]) @([IntPtr])",
   "$n = $t.CreateType()",
   "$s = New-Object Text.StringBuilder 32768",
-  "foreach ($p in [Diagnostics.Process]::GetProcesses()) { " +
+  // Linhas "pid|caminho|início em ms desde 1970" (0: o Windows não disse).
+  "function Listar { foreach ($p in [Diagnostics.Process]::GetProcesses()) { " +
     "$h = $n::OpenProcess(0x1000, $false, $p.Id); " +
     "if ($h -eq [IntPtr]::Zero) { continue }; " +
     "$c = $s.Capacity; " +
-    "if ($n::QueryFullProcessImageNameW($h, 0, $s, [ref]$c)) { '{0}|{1}' -f $p.Id, $s.ToString() }; " +
-    "[void]$n::CloseHandle($h) }",
+    "if ($n::QueryFullProcessImageNameW($h, 0, $s, [ref]$c)) { " +
+    "$a = [long]0; $b = [long]0; $d = [long]0; $e = [long]0; $i = 0; " +
+    "if ($n::GetProcessTimes($h, [ref]$a, [ref]$b, [ref]$d, [ref]$e) -and $a -gt 116444736000000000) { $i = [long][Math]::Floor(($a - 116444736000000000) / 10000) }; " +
+    "'{0}|{1}|{2}' -f $p.Id, $s.ToString(), $i }; " +
+    "[void]$n::CloseHandle($h) } }",
+];
+
+const SCRIPT_DA_LISTA = [...DECLARACOES, "Listar"].join("; ");
+
+/** Fica aberto: a cada linha recebida, escreve a lista e "#fim". Sai quando a entrada fecha. */
+const SCRIPT_CONTINUO = [
+  ...DECLARACOES,
+  "while ($null -ne [Console]::In.ReadLine()) { " +
+    "$linhas = @(Listar); " +
+    "[Console]::Out.Write(($linhas -join \"`n\") + \"`n#fim`n\"); " +
+    "[Console]::Out.Flush() }",
 ].join("; ");
 
 /** PID e caminho dos processos que o Windows deixa consultar. Caro: abre um PowerShell. */
@@ -43,6 +61,93 @@ export function listarProcessos(): Promise<Processo[]> {
       (err, stdout) => resolve(err ? [] : lerProcessos(stdout)),
     );
   });
+}
+
+/** Se a lista contínua não responder nesse tempo, ela é fechada e vale a lista avulsa. */
+const LIMITE_DA_LISTA_MS = 20_000;
+
+export interface ListaContinua {
+  /** Igual a listarProcessos, mas sem abrir um PowerShell a cada vez. */
+  listar(): Promise<Processo[]>;
+  /** Fecha o PowerShell (abre de novo sozinho se listar for chamado depois). */
+  fechar(): void;
+}
+
+/**
+ * Um PowerShell que fica aberto e lista quando pedido. Abrir o PowerShell é o
+ * que custa caro (quase 1 s de CPU); a lista em si sai em poucos milissegundos.
+ * Para quem lista o tempo todo (o detector de jogo aberto por fora).
+ */
+export function criarListaContinua(): ListaContinua {
+  let filho: ChildProcess | null = null;
+  let buffer = "";
+  let pendente: ((saida: string | null) => void) | null = null;
+  let fila: Promise<unknown> = Promise.resolve();
+
+  const encerrar = () => {
+    const f = filho;
+    filho = null;
+    buffer = "";
+    if (f) {
+      f.stdin?.end();
+      f.kill();
+    }
+    pendente?.(null);
+    pendente = null;
+  };
+
+  const abrir = (): ChildProcess => {
+    const f = spawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", SCRIPT_CONTINUO], {
+      windowsHide: true,
+      stdio: ["pipe", "pipe", "ignore"],
+    });
+    f.stdout!.setEncoding("utf8");
+    f.stdout!.on("data", (parte: string) => {
+      if (f !== filho) return;
+      buffer += parte;
+      const fim = buffer.search(/(^|\n)#fim\r?\n/);
+      if (fim < 0) return;
+      const saida = buffer.slice(0, fim);
+      buffer = buffer.slice(buffer.indexOf("\n", fim + 1) + 1);
+      pendente?.(saida);
+      pendente = null;
+    });
+    const caiu = () => {
+      if (f === filho) encerrar();
+    };
+    f.once("exit", caiu);
+    f.once("error", caiu);
+    f.stdin!.on("error", caiu);
+    return f;
+  };
+
+  const uma = async (): Promise<Processo[]> => {
+    filho ??= abrir();
+    const f = filho;
+    const saida = await new Promise<string | null>((resolve) => {
+      const limite = setTimeout(() => {
+        if (pendente === resolver) encerrar();
+      }, LIMITE_DA_LISTA_MS);
+      const resolver = (s: string | null) => {
+        clearTimeout(limite);
+        resolve(s);
+      };
+      pendente = resolver;
+      f.stdin!.write("lista\n");
+    });
+    // Caiu ou travou: vale a lista avulsa desta vez.
+    return saida === null ? listarProcessos() : lerProcessos(saida);
+  };
+
+  return {
+    listar() {
+      // Uma de cada vez: as respostas saem na ordem dos pedidos.
+      const r = fila.then(uma, uma);
+      fila = r.catch(() => undefined);
+      return r;
+    },
+    fechar: encerrar,
+  };
 }
 
 /** O PID continua rodando? Não abre processo nenhum. */
@@ -63,6 +168,8 @@ export interface Acompanhar {
   continuar: () => boolean;
   /** O jogo ainda não apareceu: já é hora de desistir? */
   desistir: () => boolean;
+  /** PIDs do jogo já achados (jogo aberto por fora): começa só olhando se continuam vivos. */
+  pids?: number[];
   /** Chamado a cada olhada em que há processo do jogo rodando. */
   aoVer: () => void;
   // Trocáveis nos testes.
@@ -76,8 +183,8 @@ export async function acompanharPasta(a: Acompanhar): Promise<void> {
   const listar = a.listar ?? listarProcessos;
   const vivo = a.vivo ?? processoVivo;
   const esperar = a.esperar ?? ((ms: number) => new Promise((r) => setTimeout(r, ms)));
-  let estado = ACOMPANHAMENTO_INICIAL;
-  let fazer: "vivos" | "lista" = "lista";
+  let estado = a.pids?.length ? { pids: a.pids, visto: true, faltas: 0 } : ACOMPANHAMENTO_INICIAL;
+  let fazer: "vivos" | "lista" = a.pids?.length ? "vivos" : "lista";
   while (a.continuar()) {
     const olhada: Olhada =
       fazer === "lista"

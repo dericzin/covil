@@ -13,6 +13,8 @@ interface Config {
   capaAoAdicionar?: boolean;
   /** Pôr jogos novos no Covil sozinho (vigia). Ausente: ligado. */
   vigia?: boolean;
+  /** Perceber jogo da biblioteca aberto por fora do Covil. Ausente: ligado. */
+  detectar?: boolean;
   /** Pastas de jogos vigiadas. Ausente: ainda não escolhidas (usa as sugeridas). */
   pastasVigiadas?: string[];
 }
@@ -86,4 +88,12 @@ export function pastasVigiadas(): string[] | null {
 
 export function gravarPastasVigiadas(pastas: string[]): void {
   salvar({ ...ler(), pastasVigiadas: pastas });
+}
+
+export function detectarLigado(): boolean {
+  return ler().detectar !== false;
+}
+
+export function gravarDetectarLigado(ligado: boolean): void {
+  salvar({ ...ler(), detectar: ligado });
 }
