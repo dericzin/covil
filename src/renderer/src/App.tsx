@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { Achado, Chegada, CoverBatchEvent, Game } from "../../shared/types.ts";
+import type { Achado, Chegada, CoverBatchEvent, FaseDoJogo, Game } from "../../shared/types.ts";
 import { textoDeChegada } from "../../shared/vigia-rules.ts";
 import { FindsDialog } from "./FindsDialog.tsx";
 import { nomeSugeridoParaExe } from "../../shared/scan-rules.ts";
@@ -79,6 +79,8 @@ export function App() {
   const [games, setGames] = useState<Game[]>([]);
   const [carregou, setCarregou] = useState(false);
   const [rodando, setRodando] = useState<string[]>([]);
+  /** LoL: no cliente ou em partida. */
+  const [fases, setFases] = useState<Record<string, FaseDoJogo>>({});
   const [busca, setBusca] = useState("");
   const [filtro, setFiltro] = useState<Filtro>("todos");
   const [ordem, setOrdem] = useState<Ordem>("nome");
@@ -111,12 +113,16 @@ export function App() {
       setCarregou(true);
     });
     void api.runningGames().then(setRodando);
+    void api.gamePhases().then(setFases);
   }, []);
 
   useEffect(() => {
     recarregar();
     const a = api.onLibraryChanged(setGames);
-    const b = api.onRunningChanged(setRodando);
+    const b = api.onRunningChanged((ids, f) => {
+      setRodando(ids);
+      setFases(f);
+    });
     return () => {
       a();
       b();
@@ -500,7 +506,7 @@ export function App() {
                 const Comp = visao === "grade" ? GameCard : GameRow;
                 return (
                   <div key={g.id} className="item">
-                    <Comp game={g} rodando={rodando.includes(g.id)} {...acoes(g)} />
+                    <Comp game={g} rodando={rodando.includes(g.id)} fase={fases[g.id]} {...acoes(g)} />
                   </div>
                 );
               })}

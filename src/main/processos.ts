@@ -1,9 +1,11 @@
 import { execFile, spawn, type ChildProcess } from "node:child_process";
 import {
   ACOMPANHAMENTO_INICIAL,
+  PROCURA_MS,
   lerProcessos,
   pidsDaPasta,
   proximoPasso,
+  separarPartida,
   type Olhada,
   type Processo,
 } from "../shared/acompanhar-rules.ts";
@@ -163,6 +165,8 @@ export function processoVivo(pid: number): boolean {
 export interface Acompanhar {
   /** Pasta do jogo: minúsculas, terminada em barra. */
   pasta: string;
+  /** Só estes .exe da pasta contam (relativos, minúsculos). Ausente: a pasta toda. */
+  exes?: readonly string[] | null;
   faltasParaFechar: number;
   /** false: a sessão foi encerrada por fora, parar de olhar. */
   continuar: () => boolean;
@@ -188,7 +192,7 @@ export async function acompanharPasta(a: Acompanhar): Promise<void> {
   while (a.continuar()) {
     const olhada: Olhada =
       fazer === "lista"
-        ? { tipo: "lista", pids: pidsDaPasta(await listar(), a.pasta), desistir: a.desistir() }
+        ? { tipo: "lista", pids: pidsDaPasta(await listar(), a.pasta, a.exes), desistir: a.desistir() }
         : { tipo: "vivos", vivos: estado.pids.filter(vivo) };
     const passo = proximoPasso(estado, olhada, a.faltasParaFechar);
     estado = passo.estado;
@@ -196,5 +200,82 @@ export async function acompanharPasta(a: Acompanhar): Promise<void> {
     if (passo.fazer === "encerrar") return;
     fazer = passo.fazer;
     if (passo.esperaMs) await esperar(passo.esperaMs);
+  }
+}
+
+/** Listas seguidas sem nada da pasta até dar o cliente como fechado (uma só pode ser a troca de processo). */
+const FALTAS_DO_CLIENTE = 2;
+
+export interface AcompanharPartidas {
+  /** Pasta do jogo: minúsculas, terminada em barra. */
+  pasta: string;
+  /** .exe da partida, relativos à pasta e em minúsculas. */
+  exes: readonly string[];
+  /** false: a sessão foi encerrada por fora, parar de olhar. */
+  continuar: () => boolean;
+  /** Nada da pasta apareceu ainda: já é hora de desistir? */
+  desistir: () => boolean;
+  /** O cliente está aberto, sem partida (chamado a cada lista). */
+  aoCliente: () => void;
+  /** Uma partida começou. inicio: quando o processo dela abriu (ms); null: o Windows não disse. */
+  aoComecar: (inicio: number | null) => void;
+  /** A partida acabou. fim: a última vez em que ela foi vista rodando (ms). */
+  aoAcabar: (fim: number) => void;
+  // Trocáveis nos testes.
+  listar?: () => Promise<Processo[]>;
+  vivo?: (pid: number) => boolean;
+  esperar?: (ms: number) => Promise<unknown>;
+  agora?: () => number;
+}
+
+/**
+ * Jogo com cliente e partida em processos diferentes (LoL): o tempo no cliente
+ * (lobby, fila, seleção de campeão) não conta, cada partida vira uma sessão.
+ * Com o cliente aberto, lista a cada PROCURA_MS; na partida, só pergunta se os
+ * PIDs dela continuam vivos (não pesa no jogo). Acaba quando nada da pasta
+ * aparece em duas listas seguidas.
+ */
+export async function acompanharPartidas(a: AcompanharPartidas): Promise<void> {
+  const listar = a.listar ?? listarProcessos;
+  const esperar = a.esperar ?? ((ms: number) => new Promise((r) => setTimeout(r, ms)));
+  const agora = a.agora ?? Date.now;
+  let visto = false;
+  let faltas = 0;
+  while (a.continuar()) {
+    const { cliente, partida } = separarPartida(await listar(), a.pasta, a.exes);
+    if (!a.continuar()) return;
+    if (partida.length) {
+      visto = true;
+      faltas = 0;
+      const inicios = partida.map((p) => p.inicio).filter((i): i is number => i != null);
+      a.aoComecar(inicios.length ? Math.min(...inicios) : null);
+      let fim = agora();
+      await acompanharPasta({
+        pasta: a.pasta,
+        exes: a.exes,
+        pids: partida.map((p) => p.pid),
+        // Os PIDs morreram e a lista não achou outra partida: acabou.
+        faltasParaFechar: 1,
+        continuar: a.continuar,
+        desistir: () => true,
+        aoVer: () => (fim = agora()),
+        listar,
+        vivo: a.vivo,
+        esperar,
+      });
+      if (!a.continuar()) return; // o Covil vai sair: quem conta é o encerramento
+      a.aoAcabar(fim);
+      continue; // lista de novo na hora: cliente aberto ou fechado?
+    }
+    if (cliente.length) {
+      visto = true;
+      faltas = 0;
+      a.aoCliente();
+    } else if (visto) {
+      if (++faltas >= FALTAS_DO_CLIENTE) return;
+    } else if (a.desistir()) {
+      return;
+    }
+    await esperar(PROCURA_MS);
   }
 }

@@ -2,13 +2,13 @@ import { shell } from "electron";
 import { execFile, spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import type { Game } from "../shared/types.ts";
+import type { FaseDoJogo, Game } from "../shared/types.ts";
 import { separarArgumentos } from "../shared/scan-rules.ts";
 import { aspasPS } from "../shared/powershell.ts";
 import { abrePorEndereco, NOME_DO_LAUNCHER } from "../shared/launcher-rules.ts";
 import { pidsDaPasta, type Processo } from "../shared/acompanhar-rules.ts";
-import { SESSAO_MINIMA_MS } from "../shared/detectar-rules.ts";
-import { acompanharPasta, listarProcessos } from "./processos.ts";
+import { SESSAO_MINIMA_MS, inicioDaSessao } from "../shared/detectar-rules.ts";
+import { acompanharPartidas, acompanharPasta, listarProcessos } from "./processos.ts";
 
 // Abre o jogo e acompanha enquanto ele roda.
 //
@@ -22,6 +22,10 @@ import { acompanharPasta, listarProcessos } from "./processos.ts";
 // Jogos de loja (LoL pelo Riot Client, Epic, Steam) abrem pelo launcher deles
 // (game.launchVia) e o tempo conta só quando algum processo da pasta do jogo
 // aparece: o launcher em si fica aberto sempre e não é jogar.
+//
+// No LoL (com "Contar só a partida" ligado) nem o cliente conta: lobby, fila e
+// seleção de campeão rodam no LeagueClient; só "Game\League of Legends.exe" é
+// partida. Cada partida vira uma sessão (ver acompanharPartidas).
 
 const TOLERANCIA_INICIO_MS = 4000;
 /** Quanto esperar o launcher abrir o jogo (login, atualização) antes de desistir. */
@@ -31,14 +35,32 @@ interface Sessao {
   inicio: Date;
   /** Jogo aberto de fato (pelo launcher, só depois que o processo do jogo aparece). */
   contando: boolean;
+  /** Só nos jogos em que conta só a partida: no cliente ou em partida. */
+  fase?: FaseDoJogo;
 }
 
 const sessoes = new Map<string, Sessao>();
 
 export type FimDeSessao = (id: string, inicio: Date, fim: Date, contar: boolean) => void;
 
+/** Jogo em que só a partida conta (LoL): o que o launcher precisa saber. */
+export interface Partidas {
+  /** .exe da partida, relativos à pasta do jogo e em minúsculas. */
+  exes: readonly string[];
+  listar: () => Promise<Processo[]>;
+  /** Uma partida começou (para o "jogado por último"). */
+  aoComecar: (inicio: Date) => void;
+}
+
 export function rodando(): string[] {
   return [...sessoes.keys()];
+}
+
+/** Fase dos jogos em que só a partida conta (os outros ficam de fora). */
+export function fases(): Record<string, FaseDoJogo> {
+  const r: Record<string, FaseDoJogo> = {};
+  for (const [id, s] of sessoes) if (s.fase) r[id] = s.fase;
+  return r;
 }
 
 /** Fecha todas as sessões abertas (o Covil vai sair) e devolve o início das que contam. */
@@ -160,6 +182,8 @@ export async function jogar(
   game: Game,
   aoMudar: () => void,
   aoTerminar: FimDeSessao,
+  /** Jogo em que só a partida conta (LoL); null: conta o jogo todo. */
+  partidas: Partidas | null = null,
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   if (sessoes.has(game.id)) return { ok: false, error: "Esse jogo já tá aberto." };
   const via = game.launchVia ?? null;
@@ -199,7 +223,9 @@ export async function jogar(
     }
   }
 
+  const soPartida = via && partidas && pastaVigiada(game) ? partidas : null;
   const sessao: Sessao = { inicio: new Date(), contando: !via };
+  if (soPartida) sessao.fase = "cliente";
   sessoes.set(game.id, sessao);
   aoMudar();
 
@@ -209,6 +235,15 @@ export async function jogar(
     aoTerminar(game.id, inicio, fim, contar);
     aoMudar();
   };
+
+  if (soPartida) {
+    // Login e atualização no Riot Client: espera o cliente do jogo aparecer.
+    const limite = Date.now() + ESPERA_PELO_LAUNCHER_MS;
+    void seguirPartidas(game, sessao, soPartida, aoMudar, aoTerminar, () => Date.now() > limite).then(() =>
+      terminar(sessao.inicio, new Date(), false),
+    );
+    return { ok: true };
+  }
 
   if (via) {
     void acompanharPeloLauncher(game, sessao, terminar);
@@ -251,9 +286,24 @@ export function adotar(
   aoMudar: () => void,
   aoTerminar: FimDeSessao,
   listar?: () => Promise<Processo[]>,
+  /** Jogo em que só a partida conta (LoL): o cliente aberto não conta. */
+  partidas: Partidas | null = null,
 ): boolean {
   const pasta = pastaVigiada(game);
   if (sessoes.has(game.id) || !pasta || !pids.length) return false;
+  if (partidas) {
+    const sessao: Sessao = { inicio, contando: false, fase: "cliente" };
+    sessoes.set(game.id, sessao);
+    aoMudar();
+    // O detector já viu a pasta: se ela sumiu na primeira lista, acabou.
+    void seguirPartidas(game, sessao, partidas, aoMudar, aoTerminar, () => true).then(() => {
+      if (sessoes.get(game.id) !== sessao) return;
+      sessoes.delete(game.id);
+      aoTerminar(game.id, sessao.inicio, new Date(), false);
+      aoMudar();
+    });
+    return true;
+  }
   const sessao: Sessao = { inicio, contando: true };
   sessoes.set(game.id, sessao);
   aoMudar();
@@ -308,4 +358,47 @@ async function acompanharPeloLauncher(
     });
   }
   terminar(visto ?? sessao.inicio, fim, !!visto);
+}
+
+/**
+ * Jogo em que só a partida conta (LoL): segue o cliente e conta cada partida
+ * como uma sessão, desde a hora em que o processo dela abriu. Termina quando o
+ * cliente fecha (ou nunca aparece); quem chama encerra a sessão.
+ */
+function seguirPartidas(
+  game: Game,
+  sessao: Sessao,
+  p: Partidas,
+  aoMudar: () => void,
+  aoTerminar: FimDeSessao,
+  desistir: () => boolean,
+): Promise<void> {
+  const pasta = pastaVigiada(game);
+  if (!pasta) return Promise.resolve();
+  const fase = (f: FaseDoJogo) => {
+    if (sessao.fase === f) return;
+    sessao.fase = f;
+    aoMudar();
+  };
+  return acompanharPartidas({
+    pasta,
+    exes: p.exes,
+    listar: p.listar,
+    continuar: () => sessoes.get(game.id) === sessao,
+    desistir,
+    aoCliente: () => fase("cliente"),
+    aoComecar: (ms) => {
+      sessao.inicio = new Date(inicioDaSessao(ms, Date.now()));
+      sessao.contando = true;
+      fase("partida");
+      p.aoComecar(sessao.inicio);
+    },
+    aoAcabar: (fim) => {
+      const inicio = sessao.inicio;
+      sessao.contando = false;
+      // Partida mais curta que 1 min (crash ao carregar): não conta.
+      aoTerminar(game.id, inicio, new Date(fim), fim - inicio.getTime() >= SESSAO_MINIMA_MS);
+      fase("cliente");
+    },
+  });
 }

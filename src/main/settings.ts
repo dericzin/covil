@@ -15,6 +15,8 @@ interface Config {
   vigia?: boolean;
   /** Perceber jogo da biblioteca aberto por fora do Covil. Ausente: ligado. */
   detectar?: boolean;
+  /** LoL: contar só a partida, não o tempo no cliente. Ausente: ligado. */
+  soPartida?: boolean;
   /** Pastas de jogos vigiadas. Ausente: ainda não escolhidas (usa as sugeridas). */
   pastasVigiadas?: string[];
 }
@@ -96,4 +98,13 @@ export function detectarLigado(): boolean {
 
 export function gravarDetectarLigado(ligado: boolean): void {
   salvar({ ...ler(), detectar: ligado });
+}
+
+/** LoL: contar só a partida (não o cliente, a fila e a seleção de campeão). */
+export function soPartidaLigado(): boolean {
+  return ler().soPartida !== false;
+}
+
+export function gravarSoPartidaLigado(ligado: boolean): void {
+  salvar({ ...ler(), soPartida: ligado });
 }

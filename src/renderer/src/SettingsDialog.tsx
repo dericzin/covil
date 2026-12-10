@@ -18,6 +18,7 @@ export function SettingsDialog({ onFechar, onAviso, semCapa, buscandoCapas, onBu
   const [temChave, setTemChave] = useState(false);
   const [capaSozinha, setCapaSozinha] = useState(true);
   const [detectar, setDetectar] = useState(true);
+  const [soPartida, setSoPartida] = useState(true);
   const [chave, setChave] = useState("");
   const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
@@ -27,6 +28,7 @@ export function SettingsDialog({ onFechar, onAviso, semCapa, buscandoCapas, onBu
       setTemChave(s.steamGridDbKey);
       setCapaSozinha(s.autoCover);
       setDetectar(s.detectOutside);
+      setSoPartida(s.onlyMatchTime);
     });
   }, []);
 
@@ -148,6 +150,23 @@ export function SettingsDialog({ onFechar, onAviso, semCapa, buscandoCapas, onBu
               onChange={(e) => {
                 setDetectar(e.target.checked);
                 void api.setDetectOutside(e.target.checked);
+              }}
+            />
+          </label>
+          <label className="config-linha caixa">
+            <div>
+              <strong>League of Legends: contar só a partida</strong>
+              <small>
+                O tempo no cliente (lobby, fila, seleção de campeão) não conta. Cada partida conta desde a tela de
+                carregamento. Vale a partir da próxima vez que o jogo abrir.
+              </small>
+            </div>
+            <input
+              type="checkbox"
+              checked={soPartida}
+              onChange={(e) => {
+                setSoPartida(e.target.checked);
+                void api.setOnlyMatchTime(e.target.checked);
               }}
             />
           </label>

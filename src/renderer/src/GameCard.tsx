@@ -1,4 +1,4 @@
-import type { Game } from "../../shared/types.ts";
+import type { FaseDoJogo, Game } from "../../shared/types.ts";
 import { formatarTempoDeJogo, formatarUltimaVez } from "../../shared/format.ts";
 import { IconeAjustes, IconeEstrela, IconePlay } from "./Icones.tsx";
 
@@ -46,8 +46,11 @@ export function ehNovo(game: Game, agora: number = Date.now()): boolean {
   return !game.lastPlayedAt && agora - new Date(game.addedAt).getTime() < 3 * 86400000;
 }
 
-export function textoDeUso(game: Game, rodando: boolean): string {
-  const quando = rodando ? "Rodando agora" : formatarUltimaVez(game.lastPlayedAt);
+/** LoL: "No cliente" (lobby, fila, seleção de campeão: não conta) ou "Em partida". */
+const TEXTO_DA_FASE: Record<FaseDoJogo, string> = { cliente: "No cliente", partida: "Em partida" };
+
+export function textoDeUso(game: Game, rodando: boolean, fase?: FaseDoJogo): string {
+  const quando = rodando ? (fase ? TEXTO_DA_FASE[fase] : "Rodando agora") : formatarUltimaVez(game.lastPlayedAt);
   return game.playSeconds > 0 ? `${quando} · ${formatarTempoDeJogo(game.playSeconds)}` : quando;
 }
 
@@ -61,9 +64,11 @@ export interface AcoesDoJogo {
 interface Props extends AcoesDoJogo {
   game: Game;
   rodando: boolean;
+  /** Só nos jogos em que conta só a partida (LoL). */
+  fase?: FaseDoJogo;
 }
 
-export function GameCard({ game, rodando, onJogar, onEditar, onFavoritar, onMenu }: Props) {
+export function GameCard({ game, rodando, fase, onJogar, onEditar, onFavoritar, onMenu }: Props) {
   return (
     <article
       className={rodando ? "card rodando" : "card"}
@@ -80,7 +85,12 @@ export function GameCard({ game, rodando, onJogar, onEditar, onFavoritar, onMenu
           </span>
         )}
         <div className="card-selos">
-          {rodando && <span className="selo selo-rodando" title="Rodando" />}
+          {rodando && (
+            <span
+              className={fase === "cliente" ? "selo selo-rodando no-cliente" : "selo selo-rodando"}
+              title={fase ? TEXTO_DA_FASE[fase] : "Rodando"}
+            />
+          )}
           <button
             className={game.favorite ? "selo selo-favorito ligado" : "selo selo-favorito"}
             title={game.favorite ? "Tirar dos favoritos" : "Favoritar"}
@@ -92,7 +102,7 @@ export function GameCard({ game, rodando, onJogar, onEditar, onFavoritar, onMenu
         </div>
         <div className="card-detalhe">
           <strong>{game.name}</strong>
-          <span>{textoDeUso(game, rodando)}</span>
+          <span>{textoDeUso(game, rodando, fase)}</span>
         </div>
       </div>
       <div className="card-barra">
@@ -114,7 +124,7 @@ export function GameCard({ game, rodando, onJogar, onEditar, onFavoritar, onMenu
 }
 
 /** Linha da visão em lista. */
-export function GameRow({ game, rodando, onJogar, onEditar, onFavoritar, onMenu }: Props) {
+export function GameRow({ game, rodando, fase, onJogar, onEditar, onFavoritar, onMenu }: Props) {
   return (
     <div
       className={rodando ? "linha rodando" : "linha"}
@@ -129,7 +139,7 @@ export function GameRow({ game, rodando, onJogar, onEditar, onFavoritar, onMenu 
       </div>
       <div className="linha-nome">
         <strong>{game.name}</strong>
-        <span>{textoDeUso(game, rodando)}</span>
+        <span>{textoDeUso(game, rodando, fase)}</span>
       </div>
       <button
         className={game.favorite ? "icone-botao favorito-ligado" : "icone-botao"}

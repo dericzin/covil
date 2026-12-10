@@ -26,6 +26,9 @@ export interface Game {
   launchVia?: LaunchVia | null;
 }
 
+/** Jogo em que só a partida conta (LoL): no cliente (lobby, fila...) ou em partida. */
+export type FaseDoJogo = "cliente" | "partida";
+
 /** Como abrir um jogo pelo launcher dele (ver src/shared/launcher-rules.ts). */
 export interface LaunchVia {
   kind: "riot" | "epic" | "steam";
@@ -175,6 +178,8 @@ export interface Settings {
   autoCover: boolean;
   /** Perceber jogo aberto por fora do Covil (pela Steam, atalho...) e contar o tempo. */
   detectOutside: boolean;
+  /** LoL: contar só a partida, não o tempo no cliente (lobby, fila, seleção de campeão). */
+  onlyMatchTime: boolean;
 }
 
 /** "Abrir o Covil quando o Windows iniciar", lido do registro do Windows. */
@@ -232,6 +237,8 @@ export interface Chegada {
 export interface LauncherApi {
   listGames(): Promise<Game[]>;
   runningGames(): Promise<string[]>;
+  /** Fase dos jogos abertos em que só a partida conta (LoL). */
+  gamePhases(): Promise<Record<string, FaseDoJogo>>;
   pickExe(): Promise<string | null>;
   pickFolder(): Promise<string | null>;
   pickImage(): Promise<string | null>;
@@ -266,7 +273,7 @@ export interface LauncherApi {
   rejectFolders(folders: string[]): Promise<number>;
   rejectedCount(): Promise<number>;
   forgetRejected(): Promise<void>;
-  onRunningChanged(cb: (ids: string[]) => void): () => void;
+  onRunningChanged(cb: (ids: string[], phases: Record<string, FaseDoJogo>) => void): () => void;
   // Capas
   searchCovers(id: string, query?: string): Promise<CoverSearchResult>;
   /** Baixa (ou copia) a opção escolhida para covers\ e liga ao jogo. */
@@ -280,6 +287,7 @@ export interface LauncherApi {
   openExternal(url: string): Promise<void>;
   setAutoCover(on: boolean): Promise<void>;
   setDetectOutside(on: boolean): Promise<void>;
+  setOnlyMatchTime(on: boolean): Promise<void>;
   /** Capas aplicadas sozinhas ao adicionar jogos (nomes dos jogos). */
   onAutoCovers(cb: (names: string[]) => void): () => void;
   getStartup(): Promise<StartupState>;

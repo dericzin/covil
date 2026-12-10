@@ -96,6 +96,23 @@ export function argumentosRiot(args: string): { product: string; patchline: stri
   return { product: prod[1]!.toLowerCase(), patchline: (linha?.[1] ?? "live").toLowerCase() };
 }
 
+/**
+ * Jogos em que o cliente (lobby, fila, seleção de campeão) roda num processo e a
+ * partida em outro: só a partida conta como jogar. Caminhos relativos à pasta
+ * do jogo, em minúsculas. O VALORANT e o TFT ficam de fora: o menu e a fila
+ * rodam dentro do próprio jogo.
+ */
+const EXES_DA_PARTIDA: Record<string, string[]> = {
+  league_of_legends: ["game\\league of legends.exe"],
+};
+
+/** .exe da partida do jogo (LoL: "Game\League of Legends.exe"); null: conta a pasta toda. */
+export function exesDaPartida(via: LaunchVia | null | undefined): string[] | null {
+  if (via?.kind !== "riot") return null;
+  const pedido = argumentosRiot(via.args);
+  return (pedido && EXES_DA_PARTIDA[pedido.product]) || null;
+}
+
 function viaRiot(p: ProdutoRiot, inst: InstalacaoRiot, clienteUsado?: string): LaunchVia | null {
   const cliente = clienteUsado ?? inst.clientePorPasta[normalizarCaminho(p.installDir)] ?? inst.clientePadrao;
   if (!cliente) return null;

@@ -3,6 +3,7 @@ import type {
   Achado,
   Chegada,
   CoverBatchEvent,
+  FaseDoJogo,
   FullScanEvent,
   Game,
   LauncherApi,
@@ -13,6 +14,7 @@ import type {
 const api: LauncherApi = {
   listGames: () => ipcRenderer.invoke("games:list"),
   runningGames: () => ipcRenderer.invoke("games:running"),
+  gamePhases: () => ipcRenderer.invoke("games:phases"),
   pickExe: () => ipcRenderer.invoke("dialog:exe"),
   pickFolder: () => ipcRenderer.invoke("dialog:folder"),
   pickImage: () => ipcRenderer.invoke("dialog:image"),
@@ -49,7 +51,7 @@ const api: LauncherApi = {
   rejectedCount: () => ipcRenderer.invoke("fullscan:rejected-count"),
   forgetRejected: () => ipcRenderer.invoke("fullscan:forget-rejected"),
   onRunningChanged: (cb) => {
-    const fn = (_e: unknown, ids: string[]) => cb(ids);
+    const fn = (_e: unknown, ids: string[], phases?: Record<string, FaseDoJogo>) => cb(ids, phases ?? {});
     ipcRenderer.on("running-changed", fn);
     return () => ipcRenderer.removeListener("running-changed", fn);
   },
@@ -67,6 +69,7 @@ const api: LauncherApi = {
   openExternal: (url) => ipcRenderer.invoke("shell:open-external", url),
   setAutoCover: (on) => ipcRenderer.invoke("settings:auto-cover", on),
   setDetectOutside: (on) => ipcRenderer.invoke("settings:detect-outside", on),
+  setOnlyMatchTime: (on) => ipcRenderer.invoke("settings:only-match", on),
   onAutoCovers: (cb) => {
     const fn = (_e: unknown, names: string[]) => cb(names);
     ipcRenderer.on("covers:auto", fn);

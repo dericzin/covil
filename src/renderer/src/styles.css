@@ -577,6 +577,13 @@ button {
   box-shadow: 0 0 8px var(--ciano);
 }
 
+/* LoL no cliente (lobby, fila): aberto, mas o tempo ainda não conta. */
+.selo-rodando.no-cliente::after {
+  background: transparent;
+  border: 2px solid var(--ciano);
+  box-shadow: none;
+}
+
 .selo-favorito {
   color: #fff;
   opacity: 0;

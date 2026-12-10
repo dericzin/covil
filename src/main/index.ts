@@ -12,12 +12,14 @@ import { escanear } from "./scanner.ts";
 import {
   adotar,
   encerrarAcompanhamento,
+  fases,
   jogar,
   jogoAberto,
   nomesDosProcessos,
   pastaVigiada,
   rodando,
   type FimDeSessao,
+  type Partidas,
 } from "./launcher.ts";
 import { iniciarDetector, type Detector } from "./detector.ts";
 import { criarListaContinua, type ListaContinua } from "./processos.ts";
@@ -34,7 +36,7 @@ import {
   pedirParada,
 } from "./uninstaller.ts";
 import { desinstalacaoPelaLoja } from "./store-uninstall.ts";
-import { NOME_DO_LAUNCHER } from "../shared/launcher-rules.ts";
+import { NOME_DO_LAUNCHER, exesDaPartida } from "../shared/launcher-rules.ts";
 import { cancelarVarredura, iniciarVarredura, listarDiscos } from "./full-scan-main.ts";
 import { migrarPastaAntiga } from "./migracao.ts";
 import { baixarAtualizacao, estadoDaAtualizacao, iniciarAtualizador, instalarAtualizacao } from "./updater.ts";
@@ -56,6 +58,8 @@ import {
   gravarCapaAoAdicionar,
   gravarChaveSteamGridDb,
   gravarDetectarLigado,
+  gravarSoPartidaLigado,
+  soPartidaLigado,
   pastasVigiadas,
 } from "./settings.ts";
 import { chaveSteamGridDbValida } from "../shared/cover-rules.ts";
@@ -138,7 +142,7 @@ function avisarBiblioteca(): void {
 }
 
 function avisarRodando(): void {
-  janela?.webContents.send("running-changed", rodando());
+  janela?.webContents.send("running-changed", rodando(), fases());
 }
 
 const fimDeSessao: FimDeSessao = (id, inicio, fim, contar) => {
@@ -179,12 +183,36 @@ function ligarDetector(): void {
         return; // removido no meio
       }
       const inicio = new Date(inicioDaSessao(achado.inicio, Date.now()));
-      if (adotar(game, inicio, achado.pids, avisarRodando, fimDeSessao, () => lista.listar())) {
-        store.marcarInicio(id, inicio);
+      const partidas = partidasDo(game);
+      if (adotar(game, inicio, achado.pids, avisarRodando, fimDeSessao, () => lista.listar(), partidas)) {
+        // LoL: "jogado por último" só quando a partida começa (no cliente ainda não é jogar).
+        if (!partidas) store.marcarInicio(id, inicio);
         avisarBiblioteca();
       }
     },
   });
+}
+
+/**
+ * LoL com "Contar só a partida" ligado: o tempo no cliente (lobby, fila,
+ * seleção de campeão) não conta. null: o jogo conta inteiro.
+ */
+function partidasDo(game: Game): Partidas | null {
+  const exes = soPartidaLigado() ? exesDaPartida(game.launchVia) : null;
+  if (!exes) return null;
+  return {
+    exes,
+    // Lista no PowerShell que fica aberto: o cliente pode ficar horas no lobby.
+    listar: () => (listaContinua ??= criarListaContinua()).listar(),
+    aoComecar: (inicio) => {
+      try {
+        store.marcarInicio(game.id, inicio);
+      } catch {
+        return; // removido no meio
+      }
+      avisarBiblioteca();
+    },
+  };
 }
 
 function desligarDetector(): void {
@@ -212,6 +240,7 @@ async function extrairIcone(id: string, exePath: string): Promise<void> {
 function registrarIpc(): void {
   ipcMain.handle("games:list", () => store.listar());
   ipcMain.handle("games:running", () => rodando());
+  ipcMain.handle("games:phases", () => fases());
 
   ipcMain.handle("update:get", () => estadoDaAtualizacao());
   ipcMain.handle("update:download", () => baixarAtualizacao());
@@ -327,8 +356,14 @@ function registrarIpc(): void {
       steamGridDbKey: !!chaveSteamGridDb(),
       autoCover: capaAoAdicionar(),
       detectOutside: detectarLigado(),
+      onlyMatchTime: soPartidaLigado(),
     }),
   );
+
+  ipcMain.handle("settings:only-match", (_e, ligado: unknown) => {
+    // Vale a partir da próxima vez que o jogo abrir.
+    if (typeof ligado === "boolean") gravarSoPartidaLigado(ligado);
+  });
 
   ipcMain.handle("settings:detect-outside", (_e, ligado: unknown) => {
     if (typeof ligado !== "boolean") return;
@@ -525,8 +560,9 @@ function registrarIpc(): void {
       game = store.atualizar(id, { launchVia: detectarLauncher(game.exePath, game.args) });
       avisarBiblioteca();
     }
-    const r = await jogar(game, avisarRodando, fimDeSessao);
-    if (r.ok) {
+    const partidas = partidasDo(game);
+    const r = await jogar(game, avisarRodando, fimDeSessao, partidas);
+    if (r.ok && !partidas) {
       store.marcarInicio(id, new Date());
       avisarBiblioteca();
     }

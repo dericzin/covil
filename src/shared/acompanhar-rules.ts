@@ -34,9 +34,39 @@ export function lerProcessos(saida: string): Processo[] {
   return processos;
 }
 
-/** PIDs dos processos abertos de dentro da pasta (minúsculas, terminada em barra). */
-export function pidsDaPasta(processos: Processo[], pasta: string): number[] {
-  return processos.filter((p) => p.caminho.toLowerCase().startsWith(pasta)).map((p) => p.pid);
+/**
+ * O processo é um destes .exe da pasta? exes: caminhos relativos à pasta, em
+ * minúsculas ("game\league of legends.exe").
+ */
+export function ehExeDaPasta(caminho: string, pasta: string, exes: readonly string[]): boolean {
+  const c = caminho.toLowerCase().replace(/\//g, "\\");
+  return c.startsWith(pasta) && exes.includes(c.slice(pasta.length).replace(/^\\+/, ""));
+}
+
+/**
+ * PIDs dos processos abertos de dentro da pasta (minúsculas, terminada em barra).
+ * Com exes, só os desses .exe (a partida do LoL, e não o cliente).
+ */
+export function pidsDaPasta(processos: Processo[], pasta: string, exes?: readonly string[] | null): number[] {
+  return processos
+    .filter((p) => (exes ? ehExeDaPasta(p.caminho, pasta, exes) : p.caminho.toLowerCase().startsWith(pasta)))
+    .map((p) => p.pid);
+}
+
+/** Processos da pasta separados em partida (os .exe dela) e cliente (o resto). */
+export function separarPartida(
+  processos: Processo[],
+  pasta: string,
+  exes: readonly string[],
+): { cliente: number[]; partida: Processo[] } {
+  const cliente: number[] = [];
+  const partida: Processo[] = [];
+  for (const p of processos) {
+    if (!p.caminho.toLowerCase().replace(/\//g, "\\").startsWith(pasta)) continue;
+    if (ehExeDaPasta(p.caminho, pasta, exes)) partida.push(p);
+    else cliente.push(p.pid);
+  }
+  return { cliente, partida };
 }
 
 export interface Acompanhamento {
