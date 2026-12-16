@@ -1,6 +1,6 @@
 import type { FaseDoJogo, Game } from "../../shared/types.ts";
-import { formatarTempoDeJogo, formatarUltimaVez } from "../../shared/format.ts";
-import { IconeAjustes, IconeEstrela, IconePlay } from "./Icones.tsx";
+import { formatarHorasCurto, formatarTempoDeJogo, formatarUltimaVez } from "../../shared/format.ts";
+import { IconeAjustes, IconeEstrela, IconePlay, IconeRelogio } from "./Icones.tsx";
 
 export function urlDaMidia(arquivo: string): string {
   return `media://cover/${encodeURIComponent(arquivo)}`;
@@ -50,8 +50,18 @@ export function ehNovo(game: Game, agora: number = Date.now()): boolean {
 const TEXTO_DA_FASE: Record<FaseDoJogo, string> = { cliente: "No cliente", partida: "Em partida" };
 
 export function textoDeUso(game: Game, rodando: boolean, fase?: FaseDoJogo): string {
-  const quando = rodando ? (fase ? TEXTO_DA_FASE[fase] : "Rodando agora") : formatarUltimaVez(game.lastPlayedAt);
-  return game.playSeconds > 0 ? `${quando} · ${formatarTempoDeJogo(game.playSeconds)}` : quando;
+  return rodando ? (fase ? TEXTO_DA_FASE[fase] : "Rodando agora") : formatarUltimaVez(game.lastPlayedAt);
+}
+
+/** Horas jogadas sempre à vista: relógio + "12 h". */
+function TempoDeJogo({ game }: { game: Game }) {
+  if (game.playSeconds <= 0) return <span className="tempo-jogo zerado">Não jogado</span>;
+  return (
+    <span className="tempo-jogo" title={`Tempo de jogo: ${formatarTempoDeJogo(game.playSeconds)}`}>
+      <IconeRelogio tamanho={13} />
+      <span>{formatarHorasCurto(game.playSeconds)}</span>
+    </span>
+  );
 }
 
 export interface AcoesDoJogo {
@@ -106,6 +116,7 @@ export function GameCard({ game, rodando, fase, onJogar, onEditar, onFavoritar, 
         </div>
       </div>
       <div className="card-barra">
+        <TempoDeJogo game={game} />
         <button className="icone-botao" title="Editar" aria-label={`Editar ${game.name}`} onClick={onEditar}>
           <IconeAjustes tamanho={20} />
         </button>
@@ -141,6 +152,7 @@ export function GameRow({ game, rodando, fase, onJogar, onEditar, onFavoritar, o
         <strong>{game.name}</strong>
         <span>{textoDeUso(game, rodando, fase)}</span>
       </div>
+      <TempoDeJogo game={game} />
       <button
         className={game.favorite ? "icone-botao favorito-ligado" : "icone-botao"}
         title={game.favorite ? "Tirar dos favoritos" : "Favoritar"}

@@ -9,6 +9,23 @@ export function formatarTempoDeJogo(segundos: number): string {
   return resto ? `${h} h ${resto} min` : `${h} h`;
 }
 
+/**
+ * Tempo de jogo curto, para ler de relance no card: "25 min", "3,5 h", "142 h".
+ * Vazio se nunca jogado.
+ */
+export function formatarHorasCurto(segundos: number): string {
+  if (segundos <= 0) return "";
+  if (segundos < 60) return "<1 min";
+  const min = Math.floor(segundos / 60);
+  if (min < 60) return `${min} min`;
+  const h = segundos / 3600;
+  if (h < 10) {
+    const umaCasa = Math.floor(h * 10) / 10;
+    return `${umaCasa.toLocaleString("pt-BR", { maximumFractionDigits: 1 })} h`;
+  }
+  return `${Math.floor(h).toLocaleString("pt-BR")} h`;
+}
+
 export function formatarUltimaVez(iso: string | null, agora: Date = new Date()): string {
   if (!iso) return "Nunca jogado";
   const data = new Date(iso);

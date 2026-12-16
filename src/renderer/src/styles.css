@@ -644,6 +644,60 @@ button {
   border-radius: 0 0 4px 4px;
 }
 
+/* Horas jogadas: sempre à vista, na barra do card e numa coluna da lista */
+.tempo-jogo {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-right: auto;
+  min-width: 0;
+  overflow: hidden;
+  font-family: var(--fonte-titulo);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--texto);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Card estreito: barra mais justa para o tempo caber ao lado dos botões */
+.card-barra {
+  gap: 2px;
+  padding: 0 8px 0 10px;
+}
+
+.card-barra .icone-botao {
+  width: 30px;
+}
+
+.tempo-jogo > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tempo-jogo svg {
+  flex: none;
+  color: var(--ciano);
+}
+
+.tempo-jogo.zerado {
+  font-family: var(--fonte-ui);
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--texto-2);
+}
+
+.linha .tempo-jogo {
+  justify-content: flex-end;
+  min-width: 76px;
+  margin-right: 6px;
+}
+
+/* Na lista o "Nunca jogado" já aparece embaixo do nome */
+.linha .tempo-jogo.zerado {
+  visibility: hidden;
+}
+
 .jogar-redondo {
   display: inline-flex;
   align-items: center;
@@ -693,7 +747,7 @@ button {
 
 .linha {
   display: grid;
-  grid-template-columns: 42px minmax(0, 1fr) auto auto auto;
+  grid-template-columns: 42px minmax(0, 1fr) auto auto auto auto;
   align-items: center;
   gap: 12px;
   padding: 6px 14px 6px 6px;

@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   discoDaPasta,
+  formatarHorasCurto,
   formatarTempoDeJogo,
   formatarUltimaVez,
   nomeDoDisco,
@@ -14,6 +15,17 @@ test("tempo de jogo", () => {
   assert.equal(formatarTempoDeJogo(25 * 60), "25 min");
   assert.equal(formatarTempoDeJogo(3600 * 3 + 20 * 60), "3 h 20 min");
   assert.equal(formatarTempoDeJogo(7200), "2 h");
+});
+
+test("tempo de jogo curto, para o card", () => {
+  assert.equal(formatarHorasCurto(0), "");
+  assert.equal(formatarHorasCurto(30), "<1 min");
+  assert.equal(formatarHorasCurto(25 * 60), "25 min");
+  assert.equal(formatarHorasCurto(3600), "1 h");
+  assert.equal(formatarHorasCurto(3600 * 3 + 30 * 60), "3,5 h");
+  assert.equal(formatarHorasCurto(3600 * 9 + 59 * 60), "9,9 h");
+  assert.equal(formatarHorasCurto(3600 * 142 + 50 * 60), "142 h");
+  assert.equal(formatarHorasCurto(3600 * 1234), "1.234 h");
 });
 
 test("última vez jogado", () => {
