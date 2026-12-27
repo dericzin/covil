@@ -185,9 +185,15 @@ O Electron já traz o que o app precisa: abrir processos, extrair ícones de
   No `npm run dev` os interruptores ficam travados, para não registrar o
   `electron.exe` de desenvolvimento.
 
+- **Minimizar para a setinha** (Configurações → Janela, desligado por padrão):
+  minimizar tira o Covil da barra de tarefas e deixa só o ícone na bandeja do
+  Windows, ao lado do relógio. Clique no ícone abre de novo; o botão direito tem
+  "Abrir o Covil" e "Sair". O X continua fechando. Vale também para o "Começar
+  minimizado". Código em `src/main/bandeja.ts`.
+
 Os dados ficam em `%APPDATA%\Covil\`: `library.json` com a biblioteca, `recusados.json` com as pastas
-escondidas na varredura, `config.json` com as configurações (chave da SteamGridDB, capa ao adicionar, jogos novos e pastas
-vigiadas), `vigia.json` com o que a vigia de jogos novos já viu e os achados novos, e `covers\` com as capas e os ícones.
+escondidas na varredura, `config.json` com as configurações (chave da SteamGridDB, capa ao adicionar, jogos novos, pastas
+vigiadas e minimizar para a setinha), `vigia.json` com o que a vigia de jogos novos já viu e os achados novos, e `covers\` com as capas e os ícones.
 
 > O app se chamava **Biblioteca** e guardava tudo em `%APPDATA%\Biblioteca\`. Na primeira abertura como Covil,
 > a biblioteca, as pastas escondidas e as capas são copiadas para `%APPDATA%\Covil\` (só se a pasta nova ainda

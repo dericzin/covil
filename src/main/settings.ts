@@ -17,6 +17,8 @@ interface Config {
   detectar?: boolean;
   /** LoL: contar só a partida, não o tempo no cliente. Ausente: ligado. */
   soPartida?: boolean;
+  /** Minimizar para a bandeja (setinha) em vez da barra de tarefas. Ausente: desligado. */
+  bandeja?: boolean;
   /** Pastas de jogos vigiadas. Ausente: ainda não escolhidas (usa as sugeridas). */
   pastasVigiadas?: string[];
 }
@@ -98,6 +100,15 @@ export function detectarLigado(): boolean {
 
 export function gravarDetectarLigado(ligado: boolean): void {
   salvar({ ...ler(), detectar: ligado });
+}
+
+/** Minimizar para a bandeja do Windows (a setinha ao lado do relógio). */
+export function bandejaLigada(): boolean {
+  return ler().bandeja === true;
+}
+
+export function gravarBandejaLigada(ligado: boolean): void {
+  salvar({ ...ler(), bandeja: ligado });
 }
 
 /** LoL: contar só a partida (não o cliente, a fila e a seleção de campeão). */

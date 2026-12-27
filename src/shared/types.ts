@@ -180,6 +180,8 @@ export interface Settings {
   detectOutside: boolean;
   /** LoL: contar só a partida, não o tempo no cliente (lobby, fila, seleção de campeão). */
   onlyMatchTime: boolean;
+  /** Minimizar para a bandeja do Windows, a setinha (desligado por padrão). */
+  minimizeToTray: boolean;
 }
 
 /** "Abrir o Covil quando o Windows iniciar", lido do registro do Windows. */
@@ -187,7 +189,7 @@ export interface StartupState {
   /** false no `npm run dev` (apontaria para o electron.exe de desenvolvimento). */
   disponivel: boolean;
   ligado: boolean;
-  /** O atalho abre o Covil minimizado na barra de tarefas. */
+  /** O atalho abre o Covil minimizado (na barra de tarefas ou na bandeja). */
   minimizado: boolean;
   /** A entrada existe, mas foi desativada no Gerenciador de Tarefas. */
   desativadoNoWindows: boolean;
@@ -288,6 +290,7 @@ export interface LauncherApi {
   setAutoCover(on: boolean): Promise<void>;
   setDetectOutside(on: boolean): Promise<void>;
   setOnlyMatchTime(on: boolean): Promise<void>;
+  setMinimizeToTray(on: boolean): Promise<void>;
   /** Capas aplicadas sozinhas ao adicionar jogos (nomes dos jogos). */
   onAutoCovers(cb: (names: string[]) => void): () => void;
   getStartup(): Promise<StartupState>;

@@ -52,9 +52,11 @@ import {
   testarChaveSteamGridDb,
 } from "./covers.ts";
 import {
+  bandejaLigada,
   capaAoAdicionar,
   chaveSteamGridDb,
   detectarLigado,
+  gravarBandejaLigada,
   gravarCapaAoAdicionar,
   gravarChaveSteamGridDb,
   gravarDetectarLigado,
@@ -65,6 +67,7 @@ import {
 import { chaveSteamGridDbValida } from "../shared/cover-rules.ts";
 import { gravarInicializacao, lerInicializacao } from "./startup.ts";
 import { abertoEscondido } from "../shared/startup-rules.ts";
+import { ligarBandeja, mostrarJanela, naBandeja } from "./bandeja.ts";
 import { iniciarVigia, pararVigia } from "./vigia-main.ts";
 import icone from "../../build/icon.ico?asset";
 
@@ -94,7 +97,7 @@ let janela: BrowserWindow | null = null;
 function criarJanela(escondido = false): void {
   janela = new BrowserWindow({
     // Aberto pelo Windows com "Começar minimizado": nasce escondido e vai
-    // direto para a barra de tarefas, sem roubar o foco.
+    // direto para a barra de tarefas (ou fica só na bandeja), sem roubar o foco.
     show: !escondido,
     width: 1280,
     height: 800,
@@ -123,7 +126,11 @@ function criarJanela(escondido = false): void {
   } else {
     void janela.loadFile(path.join(__dirname, "../renderer/index.html"));
   }
-  if (escondido) {
+  // Com a opção ligada, minimizar tira a janela da barra: fica só na bandeja.
+  janela.on("minimize", () => {
+    if (naBandeja()) janela?.hide();
+  });
+  if (escondido && !naBandeja()) {
     const j = janela;
     // minimize() numa janela escondida usa SW_SHOWMINIMIZED, que rouba o foco.
     // Mostra sem ativar (transparente, para não piscar) e aí minimiza.
@@ -135,6 +142,10 @@ function criarJanela(escondido = false): void {
     });
   }
   janela.on("closed", () => (janela = null));
+}
+
+function aplicarBandeja(): void {
+  ligarBandeja(bandejaLigada(), icone, () => mostrarJanela(janela));
 }
 
 function avisarBiblioteca(): void {
@@ -357,8 +368,15 @@ function registrarIpc(): void {
       autoCover: capaAoAdicionar(),
       detectOutside: detectarLigado(),
       onlyMatchTime: soPartidaLigado(),
+      minimizeToTray: bandejaLigada(),
     }),
   );
+
+  ipcMain.handle("settings:tray", (_e, ligado: unknown) => {
+    if (typeof ligado !== "boolean") return;
+    gravarBandejaLigada(ligado);
+    aplicarBandeja();
+  });
 
   ipcMain.handle("settings:only-match", (_e, ligado: unknown) => {
     // Vale a partir da próxima vez que o jogo abrir.
@@ -772,10 +790,7 @@ if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
   app.on("second-instance", () => {
-    if (janela) {
-      if (janela.isMinimized()) janela.restore();
-      janela.focus();
-    }
+    mostrarJanela(janela);
   });
 
   void app.whenReady().then(() => {
@@ -811,6 +826,7 @@ if (!app.requestSingleInstanceLock()) {
       },
       terminou: (nomes) => janela?.webContents.send("covers:auto", nomes),
     });
+    aplicarBandeja();
     criarJanela(abertoEscondido(process.argv));
     setTimeout(() => {
       conferirLaunchers();

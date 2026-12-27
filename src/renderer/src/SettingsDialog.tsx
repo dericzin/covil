@@ -19,6 +19,7 @@ export function SettingsDialog({ onFechar, onAviso, semCapa, buscandoCapas, onBu
   const [capaSozinha, setCapaSozinha] = useState(true);
   const [detectar, setDetectar] = useState(true);
   const [soPartida, setSoPartida] = useState(true);
+  const [bandeja, setBandeja] = useState(false);
   const [chave, setChave] = useState("");
   const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
@@ -29,6 +30,7 @@ export function SettingsDialog({ onFechar, onAviso, semCapa, buscandoCapas, onBu
       setCapaSozinha(s.autoCover);
       setDetectar(s.detectOutside);
       setSoPartida(s.onlyMatchTime);
+      setBandeja(s.minimizeToTray);
     });
   }, []);
 
@@ -174,7 +176,28 @@ export function SettingsDialog({ onFechar, onAviso, semCapa, buscandoCapas, onBu
 
         <JogosNovos onAviso={onAviso} />
 
-        <Inicializacao onAviso={onAviso} />
+        <section>
+          <h3>Janela</h3>
+          <label className="config-linha caixa">
+            <div>
+              <strong>Minimizar para a setinha</strong>
+              <small>
+                Ao minimizar, o Covil sai da barra de tarefas e fica nos ícones ao lado do relógio. Clica no ícone para
+                abrir de novo. O X continua fechando.
+              </small>
+            </div>
+            <input
+              type="checkbox"
+              checked={bandeja}
+              onChange={(e) => {
+                setBandeja(e.target.checked);
+                void api.setMinimizeToTray(e.target.checked);
+              }}
+            />
+          </label>
+        </section>
+
+        <Inicializacao onAviso={onAviso} bandeja={bandeja} />
 
         <div className="rodape">
           <span className="espaco" />
@@ -281,7 +304,7 @@ function JogosNovos({ onAviso }: { onAviso: (texto: string, erro?: boolean) => v
 }
 
 /** "Abrir o Covil quando o Windows iniciar": o estado vem sempre do registro do Windows. */
-function Inicializacao({ onAviso }: { onAviso: (texto: string, erro?: boolean) => void }) {
+function Inicializacao({ onAviso, bandeja }: { onAviso: (texto: string, erro?: boolean) => void; bandeja: boolean }) {
   const [estado, setEstado] = useState<StartupState | null>(null);
   const [gravando, setGravando] = useState(false);
 
@@ -332,7 +355,7 @@ function Inicializacao({ onAviso }: { onAviso: (texto: string, erro?: boolean) =
       <div className={`config-linha dependente${ligado ? "" : " apagada"}`}>
         <div>
           <strong id="ini-minimizado">Começar minimizado</strong>
-          <small>Abre na barra de tarefas, sem roubar a tela.</small>
+          <small>Abre {bandeja ? "na setinha" : "na barra de tarefas"}, sem roubar a tela.</small>
         </div>
         <Interruptor
           rotulo="ini-minimizado"

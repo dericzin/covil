@@ -70,6 +70,7 @@ const api: LauncherApi = {
   setAutoCover: (on) => ipcRenderer.invoke("settings:auto-cover", on),
   setDetectOutside: (on) => ipcRenderer.invoke("settings:detect-outside", on),
   setOnlyMatchTime: (on) => ipcRenderer.invoke("settings:only-match", on),
+  setMinimizeToTray: (on) => ipcRenderer.invoke("settings:tray", on),
   onAutoCovers: (cb) => {
     const fn = (_e: unknown, names: string[]) => cb(names);
     ipcRenderer.on("covers:auto", fn);
